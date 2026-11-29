@@ -5,12 +5,17 @@ import {
   type OfficerAuthEnv,
 } from "../_shared/officer-auth";
 import encryptedRaidSurveyResponses from "../../src/data/raidSurveyResponses.enc.json";
-import type { RaidInterestResponse } from "../../src/lib/raidSurveyEligibility";
+import { summarizeRaidInterest } from "../../src/lib/raidSurveyEligibility";
+import { readRaidSurveySheet } from "../_shared/raid-survey-sheet";
 
 interface RaidSurveyRespondentsEnv extends OfficerAuthEnv {
   RAID_SURVEY_DATA_ENCRYPTION_KEY?: string;
   SURVEY_DATA_ENCRYPTION_KEY?: string;
   RAID_SURVEY_RESPONDENTS_JSON?: string;
+  RAID_SURVEY_GOOGLE_SERVICE_ACCOUNT_JSON?: string;
+  GOOGLE_SERVICE_ACCOUNT_JSON?: string;
+  RAID_SURVEY_SHEET_ID?: string;
+  RAID_SURVEY_RESPONSES_RANGE?: string;
 }
 
 interface PagesContext {
@@ -88,15 +93,9 @@ const decodeBase64 = (value: string) => {
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 };
 
-const affirmativeInterestAnswers = new Set(["yes - regularly", "yes - occasionally or as a fill-in"]);
-
-const getRaidInterest = (person: RaidSurveyPerson): RaidInterestResponse => {
-  const interest = person.answers.find((answer) => answer.question === "Interest")?.answer ?? "";
-  return {
-    name: person.name,
-    className: person.answers.find((answer) => answer.question === "Class")?.answer ?? "",
-    interested: affirmativeInterestAnswers.has(interest.trim().toLowerCase()),
-  };
+const getRaidInterest = (person: RaidSurveyPerson) => {
+  const answerFor = (question: string) => person.answers.find((answer) => answer.question === question)?.answer ?? "";
+  return summarizeRaidInterest(person.name, answerFor("Class"), answerFor("Interest"), answerFor("Main Spec"));
 };
 
 const decryptRespondentStore = async (keyValue: string): Promise<RespondentStore | undefined> => {
@@ -140,6 +139,18 @@ export const onRequest = async ({ request, env }: PagesContext) => {
     return jsonResponse({ ok: false, message: "Officer access required." }, 401);
   }
 
+  const isPlannerView = new URL(request.url).searchParams.get("view") === "raid-interest";
+  const sheetsCredentials = env.RAID_SURVEY_GOOGLE_SERVICE_ACCOUNT_JSON?.trim() || env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim();
+
+  if (isPlannerView && sheetsCredentials) {
+    try {
+      const responses = await readRaidSurveySheet(sheetsCredentials, env.RAID_SURVEY_SHEET_ID, env.RAID_SURVEY_RESPONSES_RANGE);
+      return jsonResponse({ ok: true, source: "live", responses });
+    } catch {
+      console.warn("[raid-survey-respondents] Live survey read failed. Serving the latest synced responses.");
+    }
+  }
+
   const encryptionKey = env.RAID_SURVEY_DATA_ENCRYPTION_KEY ?? env.SURVEY_DATA_ENCRYPTION_KEY;
   const encryptedStore = encryptionKey ? await decryptRespondentStore(encryptionKey) : undefined;
   const store = encryptedStore ?? parseRespondentStore(env.RAID_SURVEY_RESPONDENTS_JSON ?? "");
@@ -149,8 +160,8 @@ export const onRequest = async ({ request, env }: PagesContext) => {
     return jsonResponse({ ok: false, message: "Player responses are not configured." }, 503);
   }
 
-  if (new URL(request.url).searchParams.get("view") === "raid-interest") {
-    return jsonResponse({ ok: true, responses: store.people.map(getRaidInterest) });
+  if (isPlannerView) {
+    return jsonResponse({ ok: true, source: "synced", responses: store.people.map(getRaidInterest) });
   }
 
   return jsonResponse({

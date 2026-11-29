@@ -92,9 +92,8 @@ import Layout from "../../layouts/Layout.astro";
 </Layout>
 
 <script>
-  import { matchRaidSurveyResponses, type RaidInterestResponse } from "../../lib/raidSurveyEligibility";
+  import { matchRaidSurveyResponses, parseRaidRole, raidRoles, type RaidInterestResponse, type RaidRole } from "../../lib/raidSurveyEligibility";
 
-  type RaidRole = "Tank" | "Healer" | "Melee DPS" | "Ranged DPS";
   type Subgroup = "A" | "B";
   type TeamId = "team-a" | "team-b";
   type CoverageView = "20" | "A" | "B";
@@ -132,7 +131,7 @@ import Layout from "../../layouts/Layout.astro";
   type RaidPlan = { teams: RaidTeam[] };
   type PlannerResponse = { ok: true; plan: RaidPlan; version: number; updatedAt: string | null };
   type RosterResponse = { ok: true; members: RosterMember[] };
-  type RaidInterestResult = { ok: true; responses: RaidInterestResponse[] };
+  type RaidInterestResult = { ok: true; source: "live" | "synced"; responses: RaidInterestResponse[] };
 
   const classColors: Record<string, string> = {
     Druid: "#ff7c0a", Hunter: "#aad372", Mage: "#3fc7eb", Paladin: "#f48cba", Priest: "#ffffff",
@@ -202,6 +201,7 @@ import Layout from "../../layouts/Layout.astro";
 
   let roster: RosterMember[] = [];
   let eligibility: ReturnType<typeof matchRaidSurveyResponses> | null = null;
+  let surveySource: RaidInterestResult["source"] = "synced";
   let plan: RaidPlan = { teams: [] };
   let version = 0;
   let updatedAt: string | null = null;
@@ -225,9 +225,10 @@ import Layout from "../../layouts/Layout.astro";
   const getTeamForSlug = (slug: string) => plan.teams.find((team) => team.assignments.some((assignment) => assignment.characterSlug === slug));
   const getAssignment = (slug: string) => getTeamForSlug(slug)?.assignments.find((assignment) => assignment.characterSlug === slug);
   const getSubgroup = (group: RaidGroup): Subgroup => group <= 2 ? "A" : "B";
-  const getSpecs = (member: RosterMember) => [...new Set([member.specialization, ...(classSpecs[member.className] ?? [])].filter(Boolean))];
-  const normalizeRole = (value: string): RaidRole =>
-    value === "Tank" || value === "Healer" || value === "Melee DPS" || value === "Ranged DPS" ? value : "Ranged DPS";
+  const getSpecs = (member: RosterMember, assignedSpec: string) =>
+    [...new Set([assignedSpec, member.specialization, ...(classSpecs[member.className] ?? []), "Unknown"].filter(Boolean))];
+  const getPreferredRaidRole = (member: RosterMember) =>
+    eligibility?.eligibleRolesBySlug.get(member.slug) ?? parseRaidRole(member.role);
   const isTankReady = (assignment: RaidAssignment) => assignment.assignedRole === "Tank" || assignment.offspecTank;
   const isHealerReady = (assignment: RaidAssignment) => assignment.assignedRole === "Healer" || assignment.offspecHealer;
 
@@ -282,15 +283,17 @@ import Layout from "../../layouts/Layout.astro";
     const member = getMember(slug);
     if (!target || !member || target.locked || source?.locked) return;
     const current = source?.assignments.find((assignment) => assignment.characterSlug === slug);
-    if (!current && !eligibility?.eligibleSlugs.has(slug)) return;
+    if (!current && !eligibility?.eligibleRolesBySlug.has(slug)) return;
     const targetCount = target.assignments.filter((assignment) => assignment.raidGroup === group && assignment.characterSlug !== slug).length;
     if (targetCount >= 5 || (!current && target.assignments.length >= 20)) return;
 
     if (source && source.id !== target.id) source.assignments = source.assignments.filter((assignment) => assignment.characterSlug !== slug);
+    const role = getPreferredRaidRole(member);
     const assignment = current ?? {
       characterSlug: slug,
-      assignedRole: normalizeRole(member.role),
-      assignedSpec: member.specialization || getSpecs(member)[0] || member.className,
+      assignedRole: role ?? "Ranged DPS",
+      // A survey role does not identify the talent spec when it differs from the Armory role.
+      assignedSpec: role === parseRaidRole(member.role) ? member.specialization || "Unknown" : "Unknown",
       offspecTank: false,
       offspecHealer: false,
       subgroup: getSubgroup(group),
@@ -368,7 +371,7 @@ import Layout from "../../layouts/Layout.astro";
     }
   };
 
-  const createPoolRoleIcon = (role: string) => {
+  const createPoolRoleIcon = (role: RaidRole | null) => {
     const kind = role === "Tank" ? "tank" : role === "Healer" ? "healer"
       : role === "Melee DPS" || role === "Ranged DPS" ? "dps" : "unknown";
     const namespace = "http://www.w3.org/2000/svg";
@@ -392,17 +395,19 @@ import Layout from "../../layouts/Layout.astro";
     if (search) search.disabled = !eligibility;
     if (roleFilter) roleFilter.disabled = !eligibility || isSearching;
     const visible = roster.filter((member) => {
-      if (!eligibility?.eligibleSlugs.has(member.slug) || assigned.has(member.slug)) return false;
+      if (!eligibility?.eligibleRolesBySlug.has(member.slug) || assigned.has(member.slug)) return false;
       if (isSearching) return member.name.toLocaleLowerCase().includes(query);
-      return selectedRole === "all" || normalizeRole(member.role) === selectedRole;
+      return selectedRole === "all" || getPreferredRaidRole(member) === selectedRole;
     });
     if (!visible.some((member) => member.slug === selectedPoolSlug)) selectedPoolSlug = "";
-    setText("[data-visible-pool-count]", eligibility ? `${visible.length} ${isSearching ? "matching" : "available"}` : "Survey unavailable");
+    const sourceLabel = surveySource === "live" ? "Live survey" : "Synced survey";
+    setText("[data-visible-pool-count]", eligibility ? `${visible.length} ${isSearching ? "matching" : "available"} · ${sourceLabel}` : "Survey unavailable");
 
     for (const member of visible) {
       const card = document.createElement("button");
       const name = document.createElement("strong");
-      const roleLabel = member.role === "Unknown" ? "Role unknown" : member.role;
+      const role = getPreferredRaidRole(member);
+      const roleLabel = role ?? "Role unknown";
       const description = `${member.name} · Level ${member.level} ${member.className} · ${roleLabel}`;
       card.type = "button";
       card.className = "raid-frame-pool-row";
@@ -421,7 +426,7 @@ import Layout from "../../layouts/Layout.astro";
         level.textContent = String(member.level);
         card.append(level);
       }
-      card.append(createPoolRoleIcon(member.role));
+      card.append(createPoolRoleIcon(role));
       card.addEventListener("click", (event) => {
         if (event.detail > 1) return;
         // Keep the same card in the DOM so the browser can recognize a double-click.
@@ -634,7 +639,7 @@ import Layout from "../../layouts/Layout.astro";
 
     const controls = document.createElement("div");
     controls.className = "raid-member-inspector-controls";
-    const addSelect = (labelText: string, values: string[], current: string, onChange: (value: string) => void) => {
+    const addSelect = (labelText: string, values: readonly string[], current: string, onChange: (value: string) => void) => {
       const label = document.createElement("label");
       const labelName = document.createElement("span");
       const select = document.createElement("select");
@@ -652,8 +657,8 @@ import Layout from "../../layouts/Layout.astro";
       label.append(labelName, select);
       controls.append(label);
     };
-    addSelect("Raid role", ["Tank", "Healer", "Melee DPS", "Ranged DPS"], assignment.assignedRole, (value) => { assignment.assignedRole = value as RaidRole; });
-    addSelect("Specialization", getSpecs(member), assignment.assignedSpec, (value) => { assignment.assignedSpec = value; });
+    addSelect("Raid role", raidRoles, assignment.assignedRole, (value) => { assignment.assignedRole = value as RaidRole; });
+    addSelect("Specialization", getSpecs(member, assignment.assignedSpec), assignment.assignedSpec, (value) => { assignment.assignedSpec = value; });
     addSelect("Raid group", groupNumbers.map(String), String(assignment.raidGroup), (value) => {
       const group = Number(value) as RaidGroup;
       if (team.assignments.filter((entry) => entry.raidGroup === group && entry.characterSlug !== assignment.characterSlug).length < 5) {
@@ -742,10 +747,10 @@ import Layout from "../../layouts/Layout.astro";
     renderBuffs();
     const assignments = plan.teams.flatMap((team) => team.assignments);
     const assigned = new Set(assignments.map((assignment) => assignment.characterSlug));
-    const eligible = eligibility?.eligibleSlugs;
+    const eligible = eligibility?.eligibleRolesBySlug;
     setText("[data-raid-opt-in-count]", eligible?.size ?? "—");
     setText("[data-assigned-count]", assignments.length);
-    setText("[data-unassigned-count]", eligible ? [...eligible].filter((slug) => !assigned.has(slug)).length : "—");
+    setText("[data-unassigned-count]", eligible ? [...eligible.keys()].filter((slug) => !assigned.has(slug)).length : "—");
     setText("[data-tank-ready-count]", assignments.filter(isTankReady).length);
     updateStatus();
   };
@@ -773,7 +778,7 @@ import Layout from "../../layouts/Layout.astro";
       const [plannerResult, rosterResult, surveyResult] = await Promise.all([
         fetchJson<PlannerResponse>("/api/officer-raid-planner"),
         fetchJson<RosterResponse>("/api/forever-roster"),
-        fetchJson<RaidInterestResult>("/api/raid-survey-respondents?view=raid-interest").catch(() => null),
+        fetchJson<RaidInterestResult>("/api/raid-survey-respondents?view=raid-interest", { cache: "no-store" }).catch(() => null),
       ]);
       plan = plannerResult.plan;
       version = plannerResult.version;
@@ -782,6 +787,7 @@ import Layout from "../../layouts/Layout.astro";
       eligibility = surveyResult && Array.isArray(surveyResult.responses)
         ? matchRaidSurveyResponses(roster, surveyResult.responses)
         : null;
+      surveySource = surveyResult?.source === "live" ? "live" : "synced";
       normalizeGroups();
       loaded = true;
       loading.hidden = true;
