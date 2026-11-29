@@ -1,6 +1,12 @@
 name: Sync Might Forever survey insights
 
 on:
+  push:
+    branches:
+      - might-forever
+    paths:
+      - .github/workflows/sync-survey.yml
+      - scripts/sync-raid-survey.ts
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
