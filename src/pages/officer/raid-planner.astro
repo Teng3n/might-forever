@@ -76,7 +76,9 @@ import Layout from "../../layouts/Layout.astro";
           </div>
           <div class="raid-frame-pool-list" data-player-pool-list></div>
           <p class="raid-player-pool-empty" data-player-pool-empty hidden></p>
-          <p class="raid-player-pool-empty" data-unmatched-survey-opt-ins hidden></p>
+          <p class="raid-player-pool-empty" data-unmatched-survey-notice hidden>
+            <a href="#unmatched-survey-responses" data-unmatched-survey-link></a>
+          </p>
         </section>
         <nav class="raid-team-switcher" data-team-switcher aria-label="Raid team"></nav>
         <div class="raid-frame-main">
@@ -86,13 +88,35 @@ import Layout from "../../layouts/Layout.astro";
             <section class="panel raid-frame-buffs" data-buff-panel></section>
           </div>
         </div>
+        <section id="unmatched-survey-responses" class="panel" aria-labelledby="unmatched-survey-heading" data-unmatched-survey-review hidden>
+          <div class="section-heading">
+            <h2 id="unmatched-survey-heading">Unmatched survey responses</h2>
+            <p class="raid-player-pool-empty" data-unmatched-survey-summary></p>
+          </div>
+          <div class="table-shell" data-unmatched-survey-table hidden>
+            <table class="data-table" aria-labelledby="unmatched-survey-heading">
+              <thead>
+                <tr>
+                  <th scope="col">Submitted main</th>
+                  <th scope="col">Submitted class</th>
+                  <th scope="col">Raid interest</th>
+                  <th scope="col">Match issue</th>
+                </tr>
+              </thead>
+              <tbody data-unmatched-survey-rows></tbody>
+            </table>
+          </div>
+        </section>
       </section>
     </main>
   </OfficerGate>
 </Layout>
 
 <script>
-  import { matchRaidSurveyResponses, parseRaidRole, raidRoles, type RaidInterestResponse, type RaidRole } from "../../lib/raidSurveyEligibility";
+  import {
+    matchRaidSurveyResponses, parseRaidRole, raidRoles,
+    type RaidInterestResponse, type RaidRole, type UnmatchedRaidSurveyResponse,
+  } from "../../lib/raidSurveyEligibility";
 
   type Subgroup = "A" | "B";
   type TeamId = "team-a" | "team-b";
@@ -161,6 +185,12 @@ import Layout from "../../layouts/Layout.astro";
     dps: "M9 14 19 4h3v3L12 17M7 12l7 7m-4-4-5 5m-2-1 2 2",
     unknown: "M8.5 8a3.5 3.5 0 0 1 7 0c0 2.5-3.5 2.5-3.5 5m0 4h.01",
   };
+  const matchIssueLabels: Record<UnmatchedRaidSurveyResponse["reason"], string> = {
+    "missing-name": "No main character provided",
+    "no-name-match": "Name not found on the guild roster",
+    "class-mismatch": "Name matches a different class",
+    "ambiguous-name": "Name matches multiple characters",
+  };
 
   type CoveragePlayer = { member: RosterMember; assignment: RaidAssignment };
   type BuffRule = { name: string; source: string; kind: "core" | "specialist"; isCovered: (player: CoveragePlayer) => boolean };
@@ -192,7 +222,10 @@ import Layout from "../../layouts/Layout.astro";
   const poolList = planner?.querySelector<HTMLElement>("[data-player-pool-list]");
   const poolDropzone = planner?.querySelector<HTMLElement>("[data-player-pool-dropzone]");
   const poolEmpty = planner?.querySelector<HTMLElement>("[data-player-pool-empty]");
-  const unmatchedOptInsNote = planner?.querySelector<HTMLElement>("[data-unmatched-survey-opt-ins]");
+  const unmatchedNotice = planner?.querySelector<HTMLElement>("[data-unmatched-survey-notice]");
+  const unmatchedReview = planner?.querySelector<HTMLElement>("[data-unmatched-survey-review]");
+  const unmatchedTable = planner?.querySelector<HTMLElement>("[data-unmatched-survey-table]");
+  const unmatchedRows = planner?.querySelector<HTMLElement>("[data-unmatched-survey-rows]");
   const search = planner?.querySelector<HTMLInputElement>("[data-player-search]");
   const roleFilter = planner?.querySelector<HTMLSelectElement>("[data-player-role-filter]");
   const saveButton = planner?.querySelector<HTMLButtonElement>("[data-save-plan]");
@@ -457,11 +490,42 @@ import Layout from "../../layouts/Layout.astro";
         : selectedRole !== "all" ? "No unassigned raid opt-ins match this role."
         : "No unassigned survey respondents have opted in to raid.";
     }
-    if (unmatchedOptInsNote) {
-      const count = eligibility?.unmatchedOptIns ?? 0;
-      unmatchedOptInsNote.hidden = count === 0;
-      unmatchedOptInsNote.textContent = `${count} raid ${count === 1 ? "opt-in" : "opt-ins"} could not be matched to the guild roster. Check the main character names in Raid Survey.`;
-    }
+  };
+
+  const renderUnmatchedSurvey = () => {
+    const responses = eligibility?.unmatchedResponses ?? [];
+    const count = responses.length;
+    const responseLabel = count === 1 ? "response" : "responses";
+    if (unmatchedNotice) unmatchedNotice.hidden = count === 0;
+    if (unmatchedReview) unmatchedReview.hidden = !eligibility;
+    if (unmatchedTable) unmatchedTable.hidden = count === 0;
+    setText("[data-unmatched-survey-link]", `Review ${count} unmatched survey ${responseLabel}`);
+
+    const optIns = responses.filter((response) => response.interested).length;
+    setText("[data-unmatched-survey-summary]", count
+      ? `${optIns} of ${count} unmatched ${responseLabel} opted in to raid.`
+      : "No unmatched survey responses.");
+
+    unmatchedRows?.replaceChildren(...responses.map((response) => {
+      const row = document.createElement("tr");
+      const name = document.createElement("th");
+      name.scope = "row";
+      name.textContent = response.reason === "missing-name" ? "Main not provided" : response.name;
+      const className = document.createElement("td");
+      className.textContent = response.className || "—";
+      const interest = document.createElement("td");
+      interest.textContent = response.interested ? "Opted in" : "No confirmed opt-in";
+      const reason = document.createElement("td");
+      reason.textContent = matchIssueLabels[response.reason];
+      if (response.candidates.length) {
+        const candidates = document.createElement("div");
+        candidates.className = "raid-player-pool-empty";
+        candidates.textContent = response.candidates.map((member) => `${member.name} (${member.className})`).join(", ");
+        reason.append(candidates);
+      }
+      row.append(name, className, interest, reason);
+      return row;
+    }));
   };
 
   const createRoleMetric = (label: string, value: number, target: number) => {
@@ -793,6 +857,7 @@ import Layout from "../../layouts/Layout.astro";
       loading.hidden = true;
       workspace.hidden = false;
       render();
+      renderUnmatchedSurvey();
     } catch (error) {
       loading.textContent = error instanceof Error ? error.message : "Unable to load the raid planner.";
       statusMessage = "Planner unavailable";

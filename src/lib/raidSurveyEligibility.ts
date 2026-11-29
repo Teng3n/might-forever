@@ -29,6 +29,11 @@ type RosterIdentity = {
   className: string;
 };
 
+export type UnmatchedRaidSurveyResponse = RaidInterestResponse & {
+  reason: "missing-name" | "no-name-match" | "class-mismatch" | "ambiguous-name";
+  candidates: RosterIdentity[];
+};
+
 const normalizeName = (name: string) => name.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
 export const matchRaidSurveyResponses = (
@@ -51,18 +56,29 @@ export const matchRaidSurveyResponses = (
   }
 
   const eligibleRolesBySlug = new Map<string, RaidRole | null>();
-  const unmatchedInterest = new Map<string, boolean>();
+  const unmatched = new Map<string, UnmatchedRaidSurveyResponse>();
 
   // The sync retains submission order, so a later answer replaces an earlier one for the same main.
-  for (const { name, className, interested, mainRole } of responses) {
+  for (const [index, response] of responses.entries()) {
+    const { name, className, interested, mainRole } = response;
     const key = normalizeName(name);
     const classKey = normalizeName(className);
+    const responseKey = `${key}:${classKey}`;
+    if (!key || key === "unknownplayer") {
+      unmatched.set(`missing:${index}`, { ...response, reason: "missing-name", candidates: [] });
+      continue;
+    }
+
+    const fullNameMatches = [...(fullNames.get(key) ?? [])];
+    const firstNameMatches = [...(firstNames.get(key) ?? [])];
     const matchesClass = (member: RosterIdentity) => !classKey || normalizeName(member.className) === classKey;
-    const exact = [...(fullNames.get(key) ?? [])].filter(matchesClass);
-    const matches = exact.length ? exact : [...(firstNames.get(key) ?? [])].filter(matchesClass);
+    const exact = fullNameMatches.filter(matchesClass);
+    const matches = exact.length ? exact : firstNameMatches.filter(matchesClass);
 
     if (matches.length !== 1) {
-      unmatchedInterest.set(`${key}:${classKey}`, interested);
+      const nameMatches = [...new Set([...fullNameMatches, ...firstNameMatches])];
+      const reason = matches.length > 1 ? "ambiguous-name" : nameMatches.length ? "class-mismatch" : "no-name-match";
+      unmatched.set(responseKey, { ...response, reason, candidates: matches.length ? matches : nameMatches });
     } else if (interested) {
       eligibleRolesBySlug.set(matches[0].slug, mainRole ?? null);
     } else {
@@ -72,6 +88,8 @@ export const matchRaidSurveyResponses = (
 
   return {
     eligibleRolesBySlug,
-    unmatchedOptIns: [...unmatchedInterest.values()].filter(Boolean).length,
+    unmatchedResponses: [...unmatched.values()].sort((left, right) =>
+      Number(right.interested) - Number(left.interested) || left.name.localeCompare(right.name),
+    ),
   };
 };

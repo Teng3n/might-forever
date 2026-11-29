@@ -62,7 +62,7 @@ export const readRaidSurveySheet = async (credentials: string, sheetId?: string,
   if (columns.includes(-1)) throw new Error("Required raid survey columns are missing.");
   const [main, className, interest, mainSpec] = columns;
 
-  return rows.filter((row) => readCell(row, main)).map((row) =>
+  return rows.filter((row) => row.some((_, index) => readCell(row, index))).map((row) =>
     summarizeRaidInterest(readCell(row, main), readCell(row, className), readCell(row, interest), readCell(row, mainSpec)),
   );
 };
