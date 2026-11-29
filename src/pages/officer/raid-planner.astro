@@ -85,7 +85,7 @@ import Layout from "../../layouts/Layout.astro";
           <div class="panel raid-frame-board" data-raid-frame-board></div>
           <div class="raid-frame-lower-grid">
             <section class="panel raid-member-inspector" data-member-inspector></section>
-            <section class="panel raid-frame-buffs" data-buff-panel></section>
+            <section id="raid-buffs" class="panel raid-frame-buffs" aria-label="Forever raid buffs" data-buff-panel></section>
           </div>
         </div>
         <section id="unmatched-survey-responses" class="panel" aria-labelledby="unmatched-survey-heading" data-unmatched-survey-review hidden>
@@ -122,6 +122,7 @@ import Layout from "../../layouts/Layout.astro";
 </Layout>
 
 <script>
+  import { getForeverRaidBuffCoverage, type ForeverRaidGroup } from "../../lib/foreverRaidBuffs";
   import {
     matchRaidSurveyResponses, parseRaidRole, raidRoles,
     type RaidInterestResponse, type RaidRole, type SurveyCharacterLinks, type UnmatchedRaidSurveyResponse,
@@ -130,7 +131,7 @@ import Layout from "../../layouts/Layout.astro";
   type Subgroup = "A" | "B";
   type TeamId = "team-a" | "team-b";
   type CoverageView = "20" | "A" | "B";
-  type RaidGroup = 1 | 2 | 3 | 4;
+  type RaidGroup = ForeverRaidGroup;
 
   type RosterMember = {
     id: number;
@@ -202,26 +203,6 @@ import Layout from "../../layouts/Layout.astro";
     "ambiguous-name": "Name matches multiple characters",
     "linked-character-unavailable": "Linked character is missing from the guild roster",
   };
-
-  type CoveragePlayer = { member: RosterMember; assignment: RaidAssignment };
-  type BuffRule = { name: string; source: string; kind: "core" | "specialist"; isCovered: (player: CoveragePlayer) => boolean };
-  const hasSpec = (player: CoveragePlayer, term: string) =>
-    player.assignment.assignedSpec.toLocaleLowerCase().includes(term.toLocaleLowerCase());
-  const buffRules: BuffRule[] = [
-    { name: "Mark of the Wild", source: "Druid", kind: "core", isCovered: ({ member }) => member.className === "Druid" },
-    { name: "Fortitude", source: "Priest", kind: "core", isCovered: ({ member }) => member.className === "Priest" },
-    { name: "Divine Spirit", source: "Priest", kind: "core", isCovered: ({ member }) => member.className === "Priest" },
-    { name: "Arcane Intellect", source: "Mage", kind: "core", isCovered: ({ member }) => member.className === "Mage" },
-    { name: "Paladin Blessings", source: "Paladin", kind: "core", isCovered: ({ member }) => member.className === "Paladin" },
-    { name: "Battle Shout", source: "Warrior", kind: "core", isCovered: ({ member }) => member.className === "Warrior" },
-    { name: "Shaman Totems", source: "Shaman", kind: "core", isCovered: ({ member }) => member.className === "Shaman" },
-    { name: "Healthstones", source: "Warlock", kind: "core", isCovered: ({ member }) => member.className === "Warlock" },
-    { name: "Tranquilizing Shot", source: "Hunter", kind: "core", isCovered: ({ member }) => member.className === "Hunter" },
-    { name: "Leader of the Pack", source: "Feral Druid", kind: "specialist", isCovered: (player) => player.member.className === "Druid" && hasSpec(player, "Feral") },
-    { name: "Moonkin Aura", source: "Balance Druid", kind: "specialist", isCovered: (player) => player.member.className === "Druid" && hasSpec(player, "Balance") },
-    { name: "Trueshot Aura", source: "Marksmanship Hunter", kind: "specialist", isCovered: (player) => player.member.className === "Hunter" && hasSpec(player, "Marksmanship") },
-    { name: "Shadow Weaving", source: "Shadow Priest", kind: "specialist", isCovered: (player) => player.member.className === "Priest" && hasSpec(player, "Shadow") },
-  ];
 
   const planner = document.querySelector<HTMLElement>("[data-raid-planner]");
   const workspace = planner?.querySelector<HTMLElement>("[data-planner-workspace]");
@@ -864,43 +845,65 @@ import Layout from "../../layouts/Layout.astro";
     const team = getActiveTeam();
     if (!team) return;
     const view = coverageViews.get(team.id) ?? "20";
+    const groups = groupNumbers.filter((group) => view === "20" || getSubgroup(group) === view);
     const players = team.assignments.flatMap((assignment) => {
-      if (view === "A" && assignment.raidGroup > 2) return [];
-      if (view === "B" && assignment.raidGroup < 3) return [];
       const member = getMember(assignment.characterSlug);
-      return member ? [{ member, assignment }] : [];
+      return member ? [{ name: member.name, className: member.className, spec: assignment.assignedSpec, group: assignment.raidGroup }] : [];
     });
-    const coverage = buffRules.map((rule) => ({ rule, covered: players.some(rule.isCovered) }));
+    const coverage = getForeverRaidBuffCoverage(players, groups);
     const heading = document.createElement("div");
     const titleWrap = document.createElement("div");
     const eyebrow = document.createElement("span");
     const title = document.createElement("h2");
     const nav = document.createElement("div");
-    const chips = document.createElement("div");
     heading.className = "raid-frame-buff-heading";
     eyebrow.className = "eyebrow";
-    eyebrow.textContent = `${coverage.filter((entry) => entry.covered).length}/${coverage.length} covered`;
+    eyebrow.textContent = "WoW Forever";
     title.textContent = "Raid buffs";
     titleWrap.append(eyebrow, title);
     nav.className = "raid-coverage-nav";
+    nav.setAttribute("role", "group");
+    nav.setAttribute("aria-label", "Raid buff coverage view");
     for (const candidate of ["20", "A", "B"] as CoverageView[]) {
       const label = candidate === "20" ? "20-player" : `10-${candidate}`;
       const button = createButton(label, `raid-coverage-tab ${view === candidate ? "is-active" : ""}`, () => {
         coverageViews.set(team.id, candidate);
         renderBuffs();
       });
+      button.setAttribute("aria-pressed", String(view === candidate));
       nav.append(button);
     }
     heading.append(titleWrap, nav);
-    chips.className = "raid-buff-chip-list";
-    for (const { rule, covered } of coverage) {
-      const chip = document.createElement("span");
-      chip.className = `raid-buff-chip ${covered ? "is-covered" : "is-missing"} ${rule.kind === "specialist" ? "is-specialist" : ""}`;
-      chip.textContent = rule.name;
-      chip.title = covered ? `Covered by ${rule.source}` : `Missing · bring ${rule.source}`;
-      chips.append(chip);
+    buffPanel.append(heading);
+    const sections = [["raid", "Raid-wide"], ["party", "Party-only"], ["debuff", "Boss debuffs"], ["utility", "Encounter utility"]] as const;
+    for (const [scope, label] of sections) {
+      const section = document.createElement("section");
+      const labelNode = document.createElement("h3");
+      const chips = document.createElement("div");
+      labelNode.className = "raid-buff-scope-label";
+      labelNode.textContent = label;
+      chips.className = "raid-buff-chip-list";
+      for (const entry of coverage.filter((item) => item.scope === scope)) {
+        const chip = document.createElement("span");
+        const effect = document.createElement("span");
+        const status = document.createElement("small");
+        chip.className = `raid-buff-chip is-${entry.state}`;
+        chip.title = entry.detail;
+        effect.textContent = entry.name;
+        status.textContent = entry.label;
+        chip.append(effect, status);
+        chips.append(chip);
+      }
+      section.append(labelNode, chips);
+      buffPanel.append(section);
     }
-    buffPanel.append(heading, chips);
+    const note = document.createElement("p");
+    const source = document.createElement("a");
+    note.className = "raid-player-pool-empty";
+    source.href = "https://us.forums.blizzard.com/en/wow/t/wow-forever-beta-development-notes-%E2%80%93-updated-november-2/2360696/9";
+    source.textContent = "Blizzard’s Forever notes";
+    note.append("Planned coverage assumes the relevant talents, forms, pets and range. ", source);
+    buffPanel.append(note);
   };
 
   const render = () => {

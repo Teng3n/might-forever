@@ -7099,6 +7099,31 @@ a.overview-activity-row:hover strong,
   border: 0;
 }
 
+.raid-buff-scope-label {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.raid-frame-buffs .raid-buff-chip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 7px;
+}
+
+.raid-frame-buffs .raid-buff-chip small {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.raid-frame-buffs .raid-buff-chip.is-partial {
+  border-color: rgba(200, 155, 60, 0.55);
+  background: rgba(200, 155, 60, 0.09);
+  color: #efd788;
+}
+
 @media (max-width: 1080px) {
   .raid-frame-slot-main {
     grid-template-columns: 4px minmax(0, 1fr) 26px 22px;
