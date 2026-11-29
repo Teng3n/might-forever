@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-11-29T20:56:15.988Z",
-  "responseCount": 37,
-  "lastResponseAt": "11/29/2026 12:13:24",
-  "supportVolunteerCount": 23,
-  "commentsCount": 23,
+  "generatedAt": "2026-11-29T22:27:59.815Z",
+  "responseCount": 38,
+  "lastResponseAt": "11/29/2026 13:08:52",
+  "supportVolunteerCount": 24,
+  "commentsCount": 24,
   "source": {
     "spreadsheetId": "1j3cOyXOr86n-Ajq9ZyBFq35i5CCjR66S1akaO14JDRI",
     "tabName": "Form Responses 1",
@@ -15,7 +15,7 @@
       "answers": [
         {
           "label": "Available",
-          "count": 32
+          "count": 33
         },
         {
           "label": "Sometimes available",
@@ -32,7 +32,7 @@
         },
         {
           "label": "Sometimes available",
-          "count": 5
+          "count": 6
         },
         {
           "label": "Unavailable",
@@ -49,7 +49,7 @@
         },
         {
           "label": "Sometimes available",
-          "count": 6
+          "count": 7
         },
         {
           "label": "Unavailable",
@@ -66,7 +66,7 @@
         },
         {
           "label": "Sometimes available",
-          "count": 6
+          "count": 7
         },
         {
           "label": "Unavailable",
@@ -83,7 +83,7 @@
         },
         {
           "label": "Sometimes available",
-          "count": 11
+          "count": 12
         },
         {
           "label": "Unavailable",
@@ -100,7 +100,7 @@
         },
         {
           "label": "Sometimes available",
-          "count": 10
+          "count": 11
         },
         {
           "label": "Unavailable",
@@ -113,7 +113,7 @@
       "answers": [
         {
           "label": "Available",
-          "count": 31
+          "count": 32
         },
         {
           "label": "Sometimes available",
@@ -129,7 +129,7 @@
       "answers": [
         {
           "label": "Yes - regularly",
-          "count": 35
+          "count": 36
         },
         {
           "label": "Maybe - depends on the schedule",
@@ -147,7 +147,7 @@
       "answers": [
         {
           "label": "Paladin",
-          "count": 8
+          "count": 9
         },
         {
           "label": "Druid",
@@ -193,7 +193,7 @@
         },
         {
           "label": "No, but I expect to be level 60 before raids release",
-          "count": 10
+          "count": 11
         },
         {
           "label": "No, and I may not reach level 60 before raids release",
@@ -215,7 +215,7 @@
         },
         {
           "label": "Healer",
-          "count": 8
+          "count": 9
         },
         {
           "label": "Tank",
@@ -228,12 +228,12 @@
       "title": "Available off-spec roles",
       "answers": [
         {
-          "label": "Tank",
+          "label": "Healer",
           "count": 12
         },
         {
-          "label": "Healer",
-          "count": 11
+          "label": "Tank",
+          "count": 12
         }
       ]
     },
@@ -251,7 +251,7 @@
         },
         {
           "label": "Flexible - willing to switch occasionally",
-          "count": 7
+          "count": 8
         },
         {
           "label": "Willing to switch with advance notice",
@@ -265,11 +265,11 @@
       "answers": [
         {
           "label": "8 PM",
-          "count": 33
+          "count": 34
         },
         {
           "label": "9 PM",
-          "count": 29
+          "count": 30
         },
         {
           "label": "7 PM",
@@ -277,7 +277,7 @@
         },
         {
           "label": "10 PM",
-          "count": 21
+          "count": 22
         },
         {
           "label": "6 PM",
@@ -291,11 +291,11 @@
       "answers": [
         {
           "label": "Raid preparation / coordination",
-          "count": 19
+          "count": 20
         },
         {
           "label": "Loot council",
-          "count": 8
+          "count": 9
         },
         {
           "label": "Assistant raid leadership",
@@ -303,7 +303,7 @@
         },
         {
           "label": "Recruitment / roster management",
-          "count": 6
+          "count": 7
         },
         {
           "label": "Raid leadership",
