@@ -21,9 +21,9 @@ import Layout from "../../layouts/Layout.astro";
 
       <section class="raid-planner-summary" aria-label="Raid planner summary">
         <article class="stat-card">
-          <span>Level 60</span>
-          <strong data-level-cap-count>—</strong>
-          <small>Live Blizzard roster</small>
+          <span>Raid opt-ins</span>
+          <strong data-raid-opt-in-count>—</strong>
+          <small>Survey mains matched to the guild roster</small>
         </article>
         <article class="stat-card">
           <span>Assigned</span>
@@ -33,7 +33,7 @@ import Layout from "../../layouts/Layout.astro";
         <article class="stat-card">
           <span>Unassigned</span>
           <strong data-unassigned-count>—</strong>
-          <small>Level 60 and available</small>
+          <small>Raid opt-ins available</small>
         </article>
         <article class="stat-card">
           <span>Split-ready tanks</span>
@@ -49,7 +49,7 @@ import Layout from "../../layouts/Layout.astro";
       </section>
 
       <section class="raid-planner-loading panel" data-planner-loading>
-        Loading the guild roster and saved raid plan…
+        Loading the guild roster, raid survey, and saved plan…
       </section>
 
       <section class="raid-frame-app" data-planner-workspace hidden>
@@ -61,10 +61,10 @@ import Layout from "../../layouts/Layout.astro";
             </div>
             <label class="field raid-player-search">
               <span>Search by name</span>
-              <input type="search" placeholder="Search levels 41 and up" data-player-search />
+              <input type="search" placeholder="Search raid opt-ins" data-player-search />
             </label>
             <label class="field">
-              <span>Browse level 60 roles</span>
+              <span>Browse by role</span>
               <select data-player-role-filter>
                 <option value="all">All roles</option>
                 <option value="Tank">Tank</option>
@@ -76,6 +76,7 @@ import Layout from "../../layouts/Layout.astro";
           </div>
           <div class="raid-frame-pool-list" data-player-pool-list></div>
           <p class="raid-player-pool-empty" data-player-pool-empty hidden></p>
+          <p class="raid-player-pool-empty" data-unmatched-survey-opt-ins hidden></p>
         </section>
         <nav class="raid-team-switcher" data-team-switcher aria-label="Raid team"></nav>
         <div class="raid-frame-main">
@@ -91,6 +92,8 @@ import Layout from "../../layouts/Layout.astro";
 </Layout>
 
 <script>
+  import { matchRaidSurveyResponses, type RaidInterestResponse } from "../../lib/raidSurveyEligibility";
+
   type RaidRole = "Tank" | "Healer" | "Melee DPS" | "Ranged DPS";
   type Subgroup = "A" | "B";
   type TeamId = "team-a" | "team-b";
@@ -100,6 +103,7 @@ import Layout from "../../layouts/Layout.astro";
   type RosterMember = {
     slug: string;
     name: string;
+    firstName: string;
     level: number;
     className: string;
     specialization: string;
@@ -128,6 +132,7 @@ import Layout from "../../layouts/Layout.astro";
   type RaidPlan = { teams: RaidTeam[] };
   type PlannerResponse = { ok: true; plan: RaidPlan; version: number; updatedAt: string | null };
   type RosterResponse = { ok: true; members: RosterMember[] };
+  type RaidInterestResult = { ok: true; responses: RaidInterestResponse[] };
 
   const classColors: Record<string, string> = {
     Druid: "#ff7c0a", Hunter: "#aad372", Mage: "#3fc7eb", Paladin: "#f48cba", Priest: "#ffffff",
@@ -149,7 +154,6 @@ import Layout from "../../layouts/Layout.astro";
   const tankClasses = new Set(["Druid", "Paladin", "Warrior"]);
   const healerClasses = new Set(["Druid", "Paladin", "Priest", "Shaman"]);
   const levelCap = 60;
-  const minimumSearchLevel = 41;
   const groupNumbers: RaidGroup[] = [1, 2, 3, 4];
   const roleAbbreviations: Record<RaidRole, string> = { Tank: "T", Healer: "H", "Melee DPS": "M", "Ranged DPS": "R" };
   const poolRoleIcons = {
@@ -189,6 +193,7 @@ import Layout from "../../layouts/Layout.astro";
   const poolList = planner?.querySelector<HTMLElement>("[data-player-pool-list]");
   const poolDropzone = planner?.querySelector<HTMLElement>("[data-player-pool-dropzone]");
   const poolEmpty = planner?.querySelector<HTMLElement>("[data-player-pool-empty]");
+  const unmatchedOptInsNote = planner?.querySelector<HTMLElement>("[data-unmatched-survey-opt-ins]");
   const search = planner?.querySelector<HTMLInputElement>("[data-player-search]");
   const roleFilter = planner?.querySelector<HTMLSelectElement>("[data-player-role-filter]");
   const saveButton = planner?.querySelector<HTMLButtonElement>("[data-save-plan]");
@@ -196,6 +201,7 @@ import Layout from "../../layouts/Layout.astro";
   const status = planner?.querySelector<HTMLElement>("[data-plan-status]");
 
   let roster: RosterMember[] = [];
+  let eligibility: ReturnType<typeof matchRaidSurveyResponses> | null = null;
   let plan: RaidPlan = { teams: [] };
   let version = 0;
   let updatedAt: string | null = null;
@@ -276,6 +282,7 @@ import Layout from "../../layouts/Layout.astro";
     const member = getMember(slug);
     if (!target || !member || target.locked || source?.locked) return;
     const current = source?.assignments.find((assignment) => assignment.characterSlug === slug);
+    if (!current && !eligibility?.eligibleSlugs.has(slug)) return;
     const targetCount = target.assignments.filter((assignment) => assignment.raidGroup === group && assignment.characterSlug !== slug).length;
     if (targetCount >= 5 || (!current && target.assignments.length >= 20)) return;
 
@@ -382,14 +389,15 @@ import Layout from "../../layouts/Layout.astro";
     const query = search?.value.trim().toLocaleLowerCase() ?? "";
     const selectedRole = roleFilter?.value ?? "all";
     const isSearching = query.length > 0;
-    if (roleFilter) roleFilter.disabled = isSearching;
+    if (search) search.disabled = !eligibility;
+    if (roleFilter) roleFilter.disabled = !eligibility || isSearching;
     const visible = roster.filter((member) => {
-      if (assigned.has(member.slug)) return false;
-      if (isSearching) return member.level >= minimumSearchLevel && member.name.toLocaleLowerCase().includes(query);
-      return member.level === levelCap && (selectedRole === "all" || normalizeRole(member.role) === selectedRole);
+      if (!eligibility?.eligibleSlugs.has(member.slug) || assigned.has(member.slug)) return false;
+      if (isSearching) return member.name.toLocaleLowerCase().includes(query);
+      return selectedRole === "all" || normalizeRole(member.role) === selectedRole;
     });
     if (!visible.some((member) => member.slug === selectedPoolSlug)) selectedPoolSlug = "";
-    setText("[data-visible-pool-count]", `${visible.length} ${isSearching ? "matching" : "level 60"}`);
+    setText("[data-visible-pool-count]", eligibility ? `${visible.length} ${isSearching ? "matching" : "available"}` : "Survey unavailable");
 
     for (const member of visible) {
       const card = document.createElement("button");
@@ -439,9 +447,15 @@ import Layout from "../../layouts/Layout.astro";
     }
     if (poolEmpty) {
       poolEmpty.hidden = visible.length > 0;
-      poolEmpty.textContent = isSearching
-        ? "No unassigned characters at level 41 or higher match that name."
-        : "No unassigned level 60 players match this role filter.";
+      poolEmpty.textContent = !eligibility ? "Raid survey responses could not load. Use Reload to try again."
+        : isSearching ? "No unassigned raid opt-ins match that name."
+        : selectedRole !== "all" ? "No unassigned raid opt-ins match this role."
+        : "No unassigned survey respondents have opted in to raid.";
+    }
+    if (unmatchedOptInsNote) {
+      const count = eligibility?.unmatchedOptIns ?? 0;
+      unmatchedOptInsNote.hidden = count === 0;
+      unmatchedOptInsNote.textContent = `${count} raid ${count === 1 ? "opt-in" : "opt-ins"} could not be matched to the guild roster. Check the main character names in Raid Survey.`;
     }
   };
 
@@ -728,10 +742,10 @@ import Layout from "../../layouts/Layout.astro";
     renderBuffs();
     const assignments = plan.teams.flatMap((team) => team.assignments);
     const assigned = new Set(assignments.map((assignment) => assignment.characterSlug));
-    const maxLevelMembers = roster.filter((member) => member.level === levelCap);
-    setText("[data-level-cap-count]", maxLevelMembers.length);
+    const eligible = eligibility?.eligibleSlugs;
+    setText("[data-raid-opt-in-count]", eligible?.size ?? "—");
     setText("[data-assigned-count]", assignments.length);
-    setText("[data-unassigned-count]", maxLevelMembers.filter((member) => !assigned.has(member.slug)).length);
+    setText("[data-unassigned-count]", eligible ? [...eligible].filter((slug) => !assigned.has(slug)).length : "—");
     setText("[data-tank-ready-count]", assignments.filter(isTankReady).length);
     updateStatus();
   };
@@ -749,21 +763,25 @@ import Layout from "../../layouts/Layout.astro";
     if (!loading || !workspace || loadInFlight) return;
     loadInFlight = true;
     loading.hidden = false;
-    loading.textContent = "Loading the guild roster and saved raid plan…";
+    loading.textContent = "Loading the guild roster, raid survey, and saved plan…";
     workspace.hidden = true;
     loaded = false;
     dirty = false;
     statusMessage = "";
     updateStatus();
     try {
-      const [plannerResult, rosterResult] = await Promise.all([
+      const [plannerResult, rosterResult, surveyResult] = await Promise.all([
         fetchJson<PlannerResponse>("/api/officer-raid-planner"),
         fetchJson<RosterResponse>("/api/forever-roster"),
+        fetchJson<RaidInterestResult>("/api/raid-survey-respondents?view=raid-interest").catch(() => null),
       ]);
       plan = plannerResult.plan;
       version = plannerResult.version;
       updatedAt = plannerResult.updatedAt;
       roster = rosterResult.members.sort((left, right) => left.name.localeCompare(right.name));
+      eligibility = surveyResult && Array.isArray(surveyResult.responses)
+        ? matchRaidSurveyResponses(roster, surveyResult.responses)
+        : null;
       normalizeGroups();
       loaded = true;
       loading.hidden = true;
