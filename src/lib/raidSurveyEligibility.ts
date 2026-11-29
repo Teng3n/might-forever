@@ -7,15 +7,25 @@ export const parseRaidRole = (value: string | undefined): RaidRole | null => {
 };
 
 export type RaidInterestResponse = {
+  matchKey: string | null;
   name: string;
   className: string;
   interested: boolean;
   mainRole: RaidRole | null;
 };
 
+export type SurveyCharacterLinks = Record<string, number>;
+
+export const parseSurveyCharacterLinks = (value: unknown): SurveyCharacterLinks | null => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const entries = Object.entries(value);
+  if (entries.some(([key, id]) => !/^[a-f0-9]{64}$/.test(key) || !Number.isSafeInteger(id) || id <= 0)) return null;
+  return Object.fromEntries(entries);
+};
+
 const affirmativeInterestAnswers = new Set(["yes - regularly", "yes - occasionally or as a fill-in"]);
 
-export const summarizeRaidInterest = (name: string, className: string, interest: string, mainSpec: string): RaidInterestResponse => ({
+export const summarizeRaidInterest = (name: string, className: string, interest: string, mainSpec: string): Omit<RaidInterestResponse, "matchKey"> => ({
   name,
   className,
   interested: affirmativeInterestAnswers.has(interest.trim().toLowerCase()),
@@ -23,6 +33,7 @@ export const summarizeRaidInterest = (name: string, className: string, interest:
 });
 
 type RosterIdentity = {
+  id: number;
   slug: string;
   name: string;
   firstName: string;
@@ -30,20 +41,22 @@ type RosterIdentity = {
 };
 
 export type UnmatchedRaidSurveyResponse = RaidInterestResponse & {
-  reason: "missing-name" | "no-name-match" | "class-mismatch" | "ambiguous-name";
+  reason: "missing-name" | "no-name-match" | "class-mismatch" | "ambiguous-name" | "linked-character-unavailable";
   candidates: RosterIdentity[];
 };
 
-const normalizeName = (name: string) => name.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+export const normalizeRaidSurveyName = (name: string) => name.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
 export const matchRaidSurveyResponses = (
   roster: readonly RosterIdentity[],
   responses: readonly RaidInterestResponse[],
+  links: SurveyCharacterLinks = {},
 ) => {
   const fullNames = new Map<string, Set<RosterIdentity>>();
   const firstNames = new Map<string, Set<RosterIdentity>>();
+  const membersById = new Map(roster.map((member) => [member.id, member]));
   const indexName = (index: Map<string, Set<RosterIdentity>>, name: string, member: RosterIdentity) => {
-    const key = normalizeName(name);
+    const key = normalizeRaidSurveyName(name);
     if (!key) return;
     if (!index.has(key)) index.set(key, new Set());
     index.get(key)?.add(member);
@@ -60,18 +73,31 @@ export const matchRaidSurveyResponses = (
 
   // The sync retains submission order, so a later answer replaces an earlier one for the same main.
   for (const [index, response] of responses.entries()) {
-    const { name, className, interested, mainRole } = response;
-    const key = normalizeName(name);
-    const classKey = normalizeName(className);
-    const responseKey = `${key}:${classKey}`;
+    const { matchKey, name, className, interested, mainRole } = response;
+    const key = normalizeRaidSurveyName(name);
+    const classKey = normalizeRaidSurveyName(className);
+    const responseKey = matchKey ?? `${key}:${classKey}`;
+    const linkedId = matchKey ? links[matchKey] : undefined;
+    if (linkedId !== undefined) {
+      const linked = membersById.get(linkedId);
+      if (!linked) {
+        unmatched.set(responseKey, { ...response, reason: "linked-character-unavailable", candidates: [] });
+      } else if (interested) {
+        eligibleRolesBySlug.set(linked.slug, mainRole ?? null);
+      } else {
+        eligibleRolesBySlug.delete(linked.slug);
+      }
+      continue;
+    }
+
     if (!key || key === "unknownplayer") {
-      unmatched.set(`missing:${index}`, { ...response, reason: "missing-name", candidates: [] });
+      unmatched.set(matchKey ?? `missing:${index}`, { ...response, reason: "missing-name", candidates: [] });
       continue;
     }
 
     const fullNameMatches = [...(fullNames.get(key) ?? [])];
     const firstNameMatches = [...(firstNames.get(key) ?? [])];
-    const matchesClass = (member: RosterIdentity) => !classKey || normalizeName(member.className) === classKey;
+    const matchesClass = (member: RosterIdentity) => !classKey || normalizeRaidSurveyName(member.className) === classKey;
     const exact = fullNameMatches.filter(matchesClass);
     const matches = exact.length ? exact : firstNameMatches.filter(matchesClass);
 

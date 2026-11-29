@@ -6,6 +6,7 @@ import {
   type OfficerAuthEnv,
 } from "../_shared/officer-auth";
 import type { D1Database } from "../_shared/character-history";
+import { parseSurveyCharacterLinks, type SurveyCharacterLinks } from "../../src/lib/raidSurveyEligibility";
 
 interface RaidPlannerEnv extends OfficerAuthEnv {
   HISTORY_DB?: D1Database;
@@ -39,6 +40,7 @@ interface RaidTeam {
 
 interface RaidPlan {
   teams: RaidTeam[];
+  surveyLinks: SurveyCharacterLinks;
 }
 
 interface PlanRow {
@@ -54,6 +56,7 @@ const allowedRaidGroups = new Set<RaidGroup>([1, 2, 3, 4]);
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const emptyPlan = (): RaidPlan => ({
+  surveyLinks: {},
   teams: [
     { id: "team-a", name: "Raid Team A", locked: false, assignments: [] },
     { id: "team-b", name: "Raid Team B", locked: false, assignments: [] },
@@ -147,7 +150,10 @@ const parsePlan = (value: unknown): RaidPlan | null => {
     teams.push({ id, name, locked: row.locked === true, assignments });
   }
 
-  return { teams: teams.sort((left, right) => left.id.localeCompare(right.id)) };
+  return {
+    teams: teams.sort((left, right) => left.id.localeCompare(right.id)),
+    surveyLinks: parseSurveyCharacterLinks((value as Record<string, unknown>).surveyLinks) ?? {},
+  };
 };
 
 const readPlan = async (db: D1Database) => {
@@ -208,6 +214,17 @@ export const onRequest = async ({ request, env }: PagesContext) => {
 
   if (expectedVersion < 0 || !plan) {
     return jsonResponse({ ok: false, message: "Invalid raid plan." }, 400);
+  }
+
+  const planRecord = record.plan as Record<string, unknown>;
+  if (Object.hasOwn(planRecord, "surveyLinks")) {
+    if (!parseSurveyCharacterLinks(planRecord.surveyLinks)) {
+      return jsonResponse({ ok: false, message: "Invalid survey character links." }, 400);
+    }
+  } else {
+    // Older planner clients can save teams without replacing links they do not know about.
+    const existing = await readPlan(env.HISTORY_DB);
+    plan.surveyLinks = existing.plan.surveyLinks;
   }
 
   const updatedAt = new Date().toISOString();

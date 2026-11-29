@@ -6712,6 +6712,45 @@ a.overview-activity-row:hover strong,
   color: #ff9283;
 }
 
+.raid-survey-link-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.raid-survey-link-controls select {
+  width: min(100%, 18rem);
+  min-height: 38px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  background: #0b101c;
+  font: inherit;
+}
+
+.raid-survey-character-links {
+  margin-top: 14px;
+}
+
+.raid-survey-character-links summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.raid-survey-link-list {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0;
+  padding-inline-start: 18px;
+}
+
+.raid-survey-link-list strong {
+  display: block;
+  margin-bottom: 4px;
+}
+
 .raid-frame-main {
   display: grid;
   gap: 12px;

@@ -89,9 +89,12 @@ import Layout from "../../layouts/Layout.astro";
           </div>
         </div>
         <section id="unmatched-survey-responses" class="panel" aria-labelledby="unmatched-survey-heading" data-unmatched-survey-review hidden>
-          <div class="section-heading">
-            <h2 id="unmatched-survey-heading">Unmatched survey responses</h2>
-            <p class="raid-player-pool-empty" data-unmatched-survey-summary></p>
+          <div class="section-heading inline">
+            <div>
+              <h2 id="unmatched-survey-heading">Unmatched survey responses</h2>
+              <p class="raid-player-pool-empty" data-unmatched-survey-summary></p>
+            </div>
+            <button class="filter-button" type="button" data-save-survey-plan disabled>Save plan</button>
           </div>
           <div class="table-shell" data-unmatched-survey-table hidden>
             <table class="data-table" aria-labelledby="unmatched-survey-heading">
@@ -101,11 +104,17 @@ import Layout from "../../layouts/Layout.astro";
                   <th scope="col">Submitted class</th>
                   <th scope="col">Raid interest</th>
                   <th scope="col">Match issue</th>
+                  <th scope="col">Guild character</th>
                 </tr>
               </thead>
               <tbody data-unmatched-survey-rows></tbody>
             </table>
           </div>
+          <details class="raid-survey-character-links" data-saved-survey-links hidden>
+            <summary data-saved-survey-links-heading>Manual character links</summary>
+            <ul class="raid-survey-link-list" data-saved-survey-link-list></ul>
+          </details>
+          <p class="raid-player-pool-empty" data-survey-link-status aria-live="polite"></p>
         </section>
       </section>
     </main>
@@ -115,7 +124,7 @@ import Layout from "../../layouts/Layout.astro";
 <script>
   import {
     matchRaidSurveyResponses, parseRaidRole, raidRoles,
-    type RaidInterestResponse, type RaidRole, type UnmatchedRaidSurveyResponse,
+    type RaidInterestResponse, type RaidRole, type SurveyCharacterLinks, type UnmatchedRaidSurveyResponse,
   } from "../../lib/raidSurveyEligibility";
 
   type Subgroup = "A" | "B";
@@ -124,6 +133,7 @@ import Layout from "../../layouts/Layout.astro";
   type RaidGroup = 1 | 2 | 3 | 4;
 
   type RosterMember = {
+    id: number;
     slug: string;
     name: string;
     firstName: string;
@@ -152,7 +162,7 @@ import Layout from "../../layouts/Layout.astro";
     assignments: RaidAssignment[];
   };
 
-  type RaidPlan = { teams: RaidTeam[] };
+  type RaidPlan = { teams: RaidTeam[]; surveyLinks: SurveyCharacterLinks };
   type PlannerResponse = { ok: true; plan: RaidPlan; version: number; updatedAt: string | null };
   type RosterResponse = { ok: true; members: RosterMember[] };
   type RaidInterestResult = { ok: true; source: "live" | "synced"; responses: RaidInterestResponse[] };
@@ -190,6 +200,7 @@ import Layout from "../../layouts/Layout.astro";
     "no-name-match": "Name not found on the guild roster",
     "class-mismatch": "Name matches a different class",
     "ambiguous-name": "Name matches multiple characters",
+    "linked-character-unavailable": "Linked character is missing from the guild roster",
   };
 
   type CoveragePlayer = { member: RosterMember; assignment: RaidAssignment };
@@ -226,20 +237,25 @@ import Layout from "../../layouts/Layout.astro";
   const unmatchedReview = planner?.querySelector<HTMLElement>("[data-unmatched-survey-review]");
   const unmatchedTable = planner?.querySelector<HTMLElement>("[data-unmatched-survey-table]");
   const unmatchedRows = planner?.querySelector<HTMLElement>("[data-unmatched-survey-rows]");
+  const savedLinksPanel = planner?.querySelector<HTMLDetailsElement>("[data-saved-survey-links]");
+  const savedLinkList = planner?.querySelector<HTMLElement>("[data-saved-survey-link-list]");
   const search = planner?.querySelector<HTMLInputElement>("[data-player-search]");
   const roleFilter = planner?.querySelector<HTMLSelectElement>("[data-player-role-filter]");
   const saveButton = planner?.querySelector<HTMLButtonElement>("[data-save-plan]");
+  const saveSurveyButton = planner?.querySelector<HTMLButtonElement>("[data-save-survey-plan]");
   const reloadButton = planner?.querySelector<HTMLButtonElement>("[data-reload-plan]");
   const status = planner?.querySelector<HTMLElement>("[data-plan-status]");
 
   let roster: RosterMember[] = [];
+  let surveyResponses: RaidInterestResponse[] | null = null;
   let eligibility: ReturnType<typeof matchRaidSurveyResponses> | null = null;
   let surveySource: RaidInterestResult["source"] = "synced";
-  let plan: RaidPlan = { teams: [] };
+  let plan: RaidPlan = { teams: [], surveyLinks: {} };
   let version = 0;
   let updatedAt: string | null = null;
   let dirty = false;
   let saving = false;
+  let surveyLinksDirty = false;
   let loaded = false;
   let loadInFlight = false;
   let draggedSlug = "";
@@ -262,6 +278,9 @@ import Layout from "../../layouts/Layout.astro";
     [...new Set([assignedSpec, member.specialization, ...(classSpecs[member.className] ?? []), "Unknown"].filter(Boolean))];
   const getPreferredRaidRole = (member: RosterMember) =>
     eligibility?.eligibleRolesBySlug.get(member.slug) ?? parseRaidRole(member.role);
+  const refreshSurveyMatches = () => {
+    eligibility = surveyResponses ? matchRaidSurveyResponses(roster, surveyResponses, plan.surveyLinks) : null;
+  };
   const isTankReady = (assignment: RaidAssignment) => assignment.assignedRole === "Tank" || assignment.offspecTank;
   const isHealerReady = (assignment: RaidAssignment) => assignment.assignedRole === "Healer" || assignment.offspecHealer;
 
@@ -275,6 +294,7 @@ import Layout from "../../layouts/Layout.astro";
   const updateStatus = () => {
     if (!status || !saveButton || !reloadButton) return;
     saveButton.disabled = !loaded || !dirty || saving;
+    if (saveSurveyButton) saveSurveyButton.disabled = saveButton.disabled;
     reloadButton.disabled = !loaded || saving;
     status.textContent = statusMessage || (saving ? "Saving raid plan…" : dirty ? "Unsaved changes" : formatTimestamp(updatedAt));
   };
@@ -492,17 +512,74 @@ import Layout from "../../layouts/Layout.astro";
     }
   };
 
+  const changeSurveyLink = (key: string, characterId: number | null) => {
+    if (!loaded || saving) return;
+    if (characterId !== null && !roster.some((member) => member.id === characterId)) return;
+    if (characterId === null) {
+      delete plan.surveyLinks[key];
+    } else {
+      plan.surveyLinks[key] = characterId;
+      if (savedLinksPanel) savedLinksPanel.open = true;
+    }
+    surveyLinksDirty = true;
+    markDirty();
+    setText("[data-survey-link-status]", characterId === null
+      ? "Link removed. Save plan to keep this change."
+      : "Character linked. Save plan to keep this match.");
+    refreshSurveyMatches();
+    render();
+    renderUnmatchedSurvey();
+  };
+
+  const createCharacterPicker = (key: string, label: string, candidateIds: number[] = []) => {
+    const control = document.createElement("div");
+    control.className = "raid-survey-link-controls";
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", `Guild character for ${label}`);
+    select.disabled = saving;
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "Choose a guild character";
+    select.append(placeholder);
+
+    const orderedRoster = candidateIds.length ? [...roster].sort((left, right) =>
+      Number(candidateIds.includes(right.id)) - Number(candidateIds.includes(left.id)),
+    ) : roster;
+    for (const member of orderedRoster) {
+      const option = document.createElement("option");
+      option.value = String(member.id);
+      option.textContent = `${member.name} · ${member.className} · ${member.level}`;
+      select.append(option);
+    }
+
+    const currentId = plan.surveyLinks[key];
+    if (currentId !== undefined && roster.some((member) => member.id === currentId)) select.value = String(currentId);
+    const button = createButton(currentId === undefined ? "Link" : "Update link", "filter-button is-subtle", () => {
+      if (select.value) changeSurveyLink(key, Number(select.value));
+    });
+    button.disabled = true;
+    select.addEventListener("change", () => {
+      button.disabled = saving || !select.value || Number(select.value) === currentId;
+    });
+    control.append(select, button);
+    return control;
+  };
+
+  const surveyName = (response: RaidInterestResponse) =>
+    !response.name.trim() || response.name.trim().toLowerCase() === "unknown player" ? "Main not provided" : response.name;
+
   const renderUnmatchedSurvey = () => {
     const responses = eligibility?.unmatchedResponses ?? [];
     const count = responses.length;
+    const links = Object.entries(plan.surveyLinks);
     const responseLabel = count === 1 ? "response" : "responses";
     if (unmatchedNotice) unmatchedNotice.hidden = count === 0;
-    if (unmatchedReview) unmatchedReview.hidden = !eligibility;
+    if (unmatchedReview) unmatchedReview.hidden = !eligibility && links.length === 0;
     if (unmatchedTable) unmatchedTable.hidden = count === 0;
     setText("[data-unmatched-survey-link]", `Review ${count} unmatched survey ${responseLabel}`);
 
     const optIns = responses.filter((response) => response.interested).length;
-    setText("[data-unmatched-survey-summary]", count
+    setText("[data-unmatched-survey-summary]", !eligibility ? "Survey responses are unavailable." : count
       ? `${optIns} of ${count} unmatched ${responseLabel} opted in to raid.`
       : "No unmatched survey responses.");
 
@@ -510,7 +587,7 @@ import Layout from "../../layouts/Layout.astro";
       const row = document.createElement("tr");
       const name = document.createElement("th");
       name.scope = "row";
-      name.textContent = response.reason === "missing-name" ? "Main not provided" : response.name;
+      name.textContent = surveyName(response);
       const className = document.createElement("td");
       className.textContent = response.className || "—";
       const interest = document.createElement("td");
@@ -523,8 +600,32 @@ import Layout from "../../layouts/Layout.astro";
         candidates.textContent = response.candidates.map((member) => `${member.name} (${member.className})`).join(", ");
         reason.append(candidates);
       }
-      row.append(name, className, interest, reason);
+      const action = document.createElement("td");
+      if (response.matchKey) {
+        action.append(createCharacterPicker(response.matchKey, surveyName(response), response.candidates.map((member) => member.id)));
+      } else {
+        action.textContent = "No stable response identifier";
+      }
+      row.append(name, className, interest, reason, action);
       return row;
+    }));
+
+    const latestResponses = new Map((surveyResponses ?? []).map((response) => [response.matchKey, response]));
+    if (savedLinksPanel) savedLinksPanel.hidden = links.length === 0;
+    setText("[data-saved-survey-links-heading]", `Manual character links (${links.length})`);
+    savedLinkList?.replaceChildren(...links.map(([key, id]) => {
+      const item = document.createElement("li");
+      const response = latestResponses.get(key);
+      const member = roster.find((candidate) => candidate.id === id);
+      const label = response ? surveyName(response) : "Response unavailable";
+      const summary = document.createElement("strong");
+      summary.textContent = `${label} → ${member?.name ?? `Character ID ${id}`}`;
+      const controls = createCharacterPicker(key, label);
+      const remove = createButton("Remove link", "filter-button is-subtle", () => changeSurveyLink(key, null));
+      remove.disabled = saving;
+      controls.append(remove);
+      item.append(summary, controls);
+      return item;
     }));
   };
 
@@ -836,7 +937,9 @@ import Layout from "../../layouts/Layout.astro";
     workspace.hidden = true;
     loaded = false;
     dirty = false;
+    surveyLinksDirty = false;
     statusMessage = "";
+    setText("[data-survey-link-status]", "");
     updateStatus();
     try {
       const [plannerResult, rosterResult, surveyResult] = await Promise.all([
@@ -844,13 +947,12 @@ import Layout from "../../layouts/Layout.astro";
         fetchJson<RosterResponse>("/api/forever-roster"),
         fetchJson<RaidInterestResult>("/api/raid-survey-respondents?view=raid-interest", { cache: "no-store" }).catch(() => null),
       ]);
-      plan = plannerResult.plan;
+      plan = { ...plannerResult.plan, surveyLinks: plannerResult.plan.surveyLinks ?? {} };
       version = plannerResult.version;
       updatedAt = plannerResult.updatedAt;
       roster = rosterResult.members.sort((left, right) => left.name.localeCompare(right.name));
-      eligibility = surveyResult && Array.isArray(surveyResult.responses)
-        ? matchRaidSurveyResponses(roster, surveyResult.responses)
-        : null;
+      surveyResponses = surveyResult && Array.isArray(surveyResult.responses) ? surveyResult.responses : null;
+      refreshSurveyMatches();
       surveySource = surveyResult?.source === "live" ? "live" : "synced";
       normalizeGroups();
       loaded = true;
@@ -872,22 +974,28 @@ import Layout from "../../layouts/Layout.astro";
     saving = true;
     statusMessage = "";
     updateStatus();
+    renderUnmatchedSurvey();
     try {
       const result = await fetchJson<PlannerResponse>("/api/officer-raid-planner", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ version, plan }),
       });
-      plan = result.plan;
+      plan = { ...result.plan, surveyLinks: result.plan.surveyLinks ?? {} };
       version = result.version;
       updatedAt = result.updatedAt;
       dirty = false;
+      if (surveyLinksDirty) setText("[data-survey-link-status]", "Survey character links saved.");
+      surveyLinksDirty = false;
+      refreshSurveyMatches();
       render();
     } catch (error) {
       statusMessage = error instanceof Error ? error.message : "Unable to save the raid plan.";
+      if (surveyLinksDirty) setText("[data-survey-link-status]", statusMessage);
     } finally {
       saving = false;
       updateStatus();
+      renderUnmatchedSurvey();
     }
   };
 
@@ -900,6 +1008,7 @@ import Layout from "../../layouts/Layout.astro";
   search?.addEventListener("input", updatePoolFilter);
   roleFilter?.addEventListener("change", updatePoolFilter);
   saveButton?.addEventListener("click", savePlan);
+  saveSurveyButton?.addEventListener("click", savePlan);
   reloadButton?.addEventListener("click", loadPlanner);
   poolDropzone?.addEventListener("dragover", (event) => {
     const source = draggedSlug && getTeamForSlug(draggedSlug);

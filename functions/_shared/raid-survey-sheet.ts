@@ -1,4 +1,4 @@
-import { summarizeRaidInterest } from "../../src/lib/raidSurveyEligibility";
+import { createRaidInterestResponse } from "./raid-survey-response";
 
 const tokenUrl = "https://oauth2.googleapis.com/token";
 const readOnlyScope = "https://www.googleapis.com/auth/spreadsheets.readonly";
@@ -61,8 +61,12 @@ export const readRaidSurveySheet = async (credentials: string, sheetId?: string,
   const columns = ["Main", "Class", "Interest", "Main Spec"].map((header) => headers.findIndex((_, index) => readCell(headers, index) === header));
   if (columns.includes(-1)) throw new Error("Required raid survey columns are missing.");
   const [main, className, interest, mainSpec] = columns;
+  const discord = headers.findIndex((_, index) => readCell(headers, index) === "Discord");
 
-  return rows.filter((row) => row.some((_, index) => readCell(row, index))).map((row) =>
-    summarizeRaidInterest(readCell(row, main), readCell(row, className), readCell(row, interest), readCell(row, mainSpec)),
-  );
+  return Promise.all(rows.filter((row) => row.some((_, index) => readCell(row, index))).map((row) =>
+    createRaidInterestResponse(
+      readCell(row, main), readCell(row, className), readCell(row, interest), readCell(row, mainSpec),
+      readCell(row, discord), readCell(row, 0),
+    ),
+  ));
 };

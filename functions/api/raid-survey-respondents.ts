@@ -5,7 +5,7 @@ import {
   type OfficerAuthEnv,
 } from "../_shared/officer-auth";
 import encryptedRaidSurveyResponses from "../../src/data/raidSurveyResponses.enc.json";
-import { summarizeRaidInterest } from "../../src/lib/raidSurveyEligibility";
+import { createRaidInterestResponse } from "../_shared/raid-survey-response";
 import { readRaidSurveySheet } from "../_shared/raid-survey-sheet";
 
 interface RaidSurveyRespondentsEnv extends OfficerAuthEnv {
@@ -95,7 +95,9 @@ const decodeBase64 = (value: string) => {
 
 const getRaidInterest = (person: RaidSurveyPerson) => {
   const answerFor = (question: string) => person.answers.find((answer) => answer.question === question)?.answer ?? "";
-  return summarizeRaidInterest(person.name, answerFor("Class"), answerFor("Interest"), answerFor("Main Spec"));
+  return createRaidInterestResponse(
+    person.name, answerFor("Class"), answerFor("Interest"), answerFor("Main Spec"), person.discord, person.submittedAt,
+  );
 };
 
 const decryptRespondentStore = async (keyValue: string): Promise<RespondentStore | undefined> => {
@@ -161,7 +163,8 @@ export const onRequest = async ({ request, env }: PagesContext) => {
   }
 
   if (isPlannerView) {
-    return jsonResponse({ ok: true, source: "synced", responses: store.people.map(getRaidInterest) });
+    const responses = await Promise.all(store.people.map(getRaidInterest));
+    return jsonResponse({ ok: true, source: "synced", responses });
   }
 
   return jsonResponse({
