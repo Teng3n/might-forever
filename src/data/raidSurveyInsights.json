@@ -1,31 +1,299 @@
 {
-  "generatedAt": "2026-11-29T00:26:54.000Z",
-  "responseCount": 17,
-  "lastResponseAt": "11/28/2026 16:26:54",
-  "supportVolunteerCount": 8,
-  "commentsCount": 10,
+  "generatedAt": "2026-11-29T01:14:47.283Z",
+  "responseCount": 18,
+  "lastResponseAt": "11/28/2026 16:46:43",
+  "supportVolunteerCount": 10,
+  "commentsCount": 11,
   "source": {
     "spreadsheetId": "1j3cOyXOr86n-Ajq9ZyBFq35i5CCjR66S1akaO14JDRI",
     "tabName": "Form Responses 1",
     "sheetGid": "125853819"
   },
   "availability": [
-    { "day": "Monday", "answers": [{ "label": "Available", "count": 16 }, { "label": "Sometimes available", "count": 1 }] },
-    { "day": "Tuesday", "answers": [{ "label": "Available", "count": 11 }, { "label": "Sometimes available", "count": 2 }, { "label": "Unavailable", "count": 2 }] },
-    { "day": "Wednesday", "answers": [{ "label": "Available", "count": 12 }, { "label": "Sometimes available", "count": 3 }] },
-    { "day": "Thursday", "answers": [{ "label": "Available", "count": 11 }, { "label": "Sometimes available", "count": 2 }, { "label": "Unavailable", "count": 2 }] },
-    { "day": "Friday", "answers": [{ "label": "Available", "count": 9 }, { "label": "Sometimes available", "count": 4 }, { "label": "Unavailable", "count": 1 }] },
-    { "day": "Saturday", "answers": [{ "label": "Available", "count": 10 }, { "label": "Sometimes available", "count": 3 }, { "label": "Unavailable", "count": 1 }] },
-    { "day": "Sunday", "answers": [{ "label": "Available", "count": 15 }, { "label": "Sometimes available", "count": 2 }] }
+    {
+      "day": "Monday",
+      "answers": [
+        {
+          "label": "Available",
+          "count": 17
+        },
+        {
+          "label": "Sometimes available",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "day": "Tuesday",
+      "answers": [
+        {
+          "label": "Available",
+          "count": 12
+        },
+        {
+          "label": "Sometimes available",
+          "count": 2
+        },
+        {
+          "label": "Unavailable",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "day": "Wednesday",
+      "answers": [
+        {
+          "label": "Available",
+          "count": 13
+        },
+        {
+          "label": "Sometimes available",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "day": "Thursday",
+      "answers": [
+        {
+          "label": "Available",
+          "count": 12
+        },
+        {
+          "label": "Sometimes available",
+          "count": 2
+        },
+        {
+          "label": "Unavailable",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "day": "Friday",
+      "answers": [
+        {
+          "label": "Available",
+          "count": 10
+        },
+        {
+          "label": "Sometimes available",
+          "count": 4
+        },
+        {
+          "label": "Unavailable",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "day": "Saturday",
+      "answers": [
+        {
+          "label": "Available",
+          "count": 11
+        },
+        {
+          "label": "Sometimes available",
+          "count": 3
+        },
+        {
+          "label": "Unavailable",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "day": "Sunday",
+      "answers": [
+        {
+          "label": "Available",
+          "count": 16
+        },
+        {
+          "label": "Sometimes available",
+          "count": 2
+        }
+      ]
+    }
   ],
   "series": [
-    { "id": "interest", "title": "Raid interest", "answers": [{ "label": "Yes - regularly", "count": 17 }] },
-    { "id": "classInterest", "title": "Main class", "answers": [{ "label": "Paladin", "count": 5 }, { "label": "Hunter", "count": 3 }, { "label": "Druid", "count": 2 }, { "label": "Mage", "count": 2 }, { "label": "Shaman", "count": 2 }, { "label": "Priest", "count": 1 }, { "label": "Rogue", "count": 1 }, { "label": "Warrior", "count": 1 }] },
-    { "id": "levelReadiness", "title": "Level 60 readiness", "answers": [{ "label": "Yes", "count": 11 }, { "label": "No, but I expect to be level 60 before raids release", "count": 5 }, { "label": "No, and I may not reach level 60 before raids release", "count": 1 }] },
-    { "id": "mainSpec", "title": "Main raid role", "answers": [{ "label": "Melee DPS", "count": 7 }, { "label": "Healer", "count": 5 }, { "label": "Ranged DPS", "count": 4 }, { "label": "Tank", "count": 1 }] },
-    { "id": "offSpec", "title": "Available off-spec roles", "answers": [{ "label": "Healer", "count": 6 }, { "label": "Tank", "count": 6 }] },
-    { "id": "raidOffSpec", "title": "Role-switching flexibility", "answers": [{ "label": "Very flexible - happy to switch whenever needed", "count": 7 }, { "label": "Willing to switch with advance notice", "count": 4 }, { "label": "Flexible - willing to switch occasionally", "count": 3 }, { "label": "Prefer to stay in my main role", "count": 3 }] },
-    { "id": "raidTimes", "title": "Selected raid start times", "answers": [{ "label": "8 PM", "count": 15 }, { "label": "9 PM", "count": 13 }, { "label": "7 PM", "count": 11 }, { "label": "6 PM", "count": 9 }, { "label": "10 PM", "count": 9 }] },
-    { "id": "raidSupport", "title": "Raid team support interests", "answers": [{ "label": "Raid preparation / coordination", "count": 8 }, { "label": "Recruitment / roster management", "count": 4 }, { "label": "Loot council", "count": 2 }, { "label": "Assistant raid leadership", "count": 1 }, { "label": "Raid leadership", "count": 1 }] }
+    {
+      "id": "interest",
+      "title": "Raid interest",
+      "answers": [
+        {
+          "label": "Yes - regularly",
+          "count": 18
+        }
+      ]
+    },
+    {
+      "id": "classInterest",
+      "title": "Main class",
+      "answers": [
+        {
+          "label": "Paladin",
+          "count": 6
+        },
+        {
+          "label": "Hunter",
+          "count": 3
+        },
+        {
+          "label": "Druid",
+          "count": 2
+        },
+        {
+          "label": "Mage",
+          "count": 2
+        },
+        {
+          "label": "Shaman",
+          "count": 2
+        },
+        {
+          "label": "Priest",
+          "count": 1
+        },
+        {
+          "label": "Rogue",
+          "count": 1
+        },
+        {
+          "label": "Warrior",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "levelReadiness",
+      "title": "Level 60 readiness",
+      "answers": [
+        {
+          "label": "Yes",
+          "count": 12
+        },
+        {
+          "label": "No, but I expect to be level 60 before raids release",
+          "count": 5
+        },
+        {
+          "label": "No, and I may not reach level 60 before raids release",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "mainSpec",
+      "title": "Main raid role",
+      "answers": [
+        {
+          "label": "Melee DPS",
+          "count": 8
+        },
+        {
+          "label": "Healer",
+          "count": 5
+        },
+        {
+          "label": "Ranged DPS",
+          "count": 4
+        },
+        {
+          "label": "Tank",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "offSpec",
+      "title": "Available off-spec roles",
+      "answers": [
+        {
+          "label": "Tank",
+          "count": 7
+        },
+        {
+          "label": "Healer",
+          "count": 6
+        }
+      ]
+    },
+    {
+      "id": "raidOffSpec",
+      "title": "Role-switching flexibility",
+      "answers": [
+        {
+          "label": "Very flexible - happy to switch whenever needed",
+          "count": 8
+        },
+        {
+          "label": "Willing to switch with advance notice",
+          "count": 4
+        },
+        {
+          "label": "Flexible - willing to switch occasionally",
+          "count": 3
+        },
+        {
+          "label": "Prefer to stay in my main role",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "id": "raidTimes",
+      "title": "Selected raid start times",
+      "answers": [
+        {
+          "label": "8 PM",
+          "count": 16
+        },
+        {
+          "label": "9 PM",
+          "count": 14
+        },
+        {
+          "label": "7 PM",
+          "count": 12
+        },
+        {
+          "label": "10 PM",
+          "count": 10
+        },
+        {
+          "label": "6 PM",
+          "count": 9
+        }
+      ]
+    },
+    {
+      "id": "raidSupport",
+      "title": "Raid team support interests",
+      "answers": [
+        {
+          "label": "Raid preparation / coordination",
+          "count": 9
+        },
+        {
+          "label": "Recruitment / roster management",
+          "count": 4
+        },
+        {
+          "label": "Loot council",
+          "count": 3
+        },
+        {
+          "label": "Assistant raid leadership",
+          "count": 2
+        },
+        {
+          "label": "Raid leadership",
+          "count": 2
+        }
+      ]
+    }
   ]
 }
