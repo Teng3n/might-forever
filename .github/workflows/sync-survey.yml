@@ -39,24 +39,31 @@ jobs:
           workload_identity_provider: projects/716675836663/locations/global/workloadIdentityPools/github-actions/providers/might-forever
           service_account: vitality-sheets-sync@vitaliy-mop.iam.gserviceaccount.com
 
-      - name: Build public and encrypted survey data
+      - name: Build public and encrypted launch survey data
         run: npm run sync:survey
         env:
           SURVEY_DATA_ENCRYPTION_KEY: ${{ secrets.SURVEY_DATA_ENCRYPTION_KEY }}
           SURVEY_SHEET_ID: 1EuKIShP55UUqlD0H3Ho_n00W9vaYnHcGMcdzDH9AcGw
           SURVEY_RESPONSES_RANGE: "'Form Responses 1'!A:M"
 
+      - name: Build aggregate raid survey data
+        run: npm run sync:raid-survey
+        env:
+          RAID_SURVEY_SHEET_ID: 1j3cOyXOr86n-Ajq9ZyBFq35i5CCjR66S1akaO14JDRI
+          RAID_SURVEY_RESPONSES_RANGE: "'Form Responses 1'!A:S"
+          RAID_SURVEY_SHEET_GID: 125853819
+
       - name: Commit survey data changes
         shell: bash
         run: |
-          if git diff --quiet -- src/data/surveyInsights.json src/data/surveyResponses.enc.json; then
+          if git diff --quiet -- src/data/surveyInsights.json src/data/surveyResponses.enc.json src/data/raidSurveyInsights.json; then
             echo "No survey insight changes detected."
             exit 0
           fi
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add src/data/surveyInsights.json src/data/surveyResponses.enc.json
+          git add src/data/surveyInsights.json src/data/surveyResponses.enc.json src/data/raidSurveyInsights.json
           git commit -m "chore(data): sync Might Forever survey insights"
           git pull --rebase origin might-forever
           git push origin HEAD:might-forever

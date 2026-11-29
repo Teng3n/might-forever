@@ -16,6 +16,7 @@
     "build:historical-raiders": "tsx scripts/build-historical-raiders.ts",
     "sync:sheets": "tsx scripts/sync-google-sheets.ts",
     "sync:survey": "tsx scripts/sync-survey-insights.ts",
+    "sync:raid-survey": "tsx scripts/sync-raid-survey.ts",
     "sync:data": "npm run sync:sheets",
     "sync:all": "npm run sync:sheets && npm run sync:wcl",
     "sync:wcl": "tsx scripts/sync-warcraft-logs.ts"

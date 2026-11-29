@@ -71,6 +71,26 @@ Optional variables:
 The workbook must be shared read-only with the service account in `GOOGLE_SERVICE_ACCOUNT_JSON`.
 The manual GitHub workflow is `.github/workflows/sync-survey.yml`.
 
+## Raid interest and availability survey
+
+The officer dashboard at `/officer/raid-survey` summarizes the raid-planning response workbook:
+
+`https://docs.google.com/spreadsheets/d/1j3cOyXOr86n-Ajq9ZyBFq35i5CCjR66S1akaO14JDRI/edit#gid=125853819`
+
+Only aggregate counts are written to `src/data/raidSurveyInsights.json`. Character names, Discord
+handles, and free-text notes remain in the protected Google Sheet and are linked from the
+officer-only page.
+
+Refresh the aggregates locally:
+
+```bash
+GOOGLE_SERVICE_ACCOUNT_JSON='<service account JSON>' npm run sync:raid-survey
+```
+
+The scheduled `.github/workflows/sync-survey.yml` workflow refreshes both survey dashboards every
+15 minutes. Share the response workbook read-only with
+`vitality-sheets-sync@vitaliy-mop.iam.gserviceaccount.com` so the workflow can read it.
+
 ## Future data contracts
 
 The existing scripts and route code are retained as scaffolding for future systems, but their

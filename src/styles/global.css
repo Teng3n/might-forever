@@ -4445,6 +4445,90 @@ a.overview-activity-row:hover strong,
   color: var(--text);
 }
 
+.raid-availability-panel {
+  display: grid;
+  gap: 20px;
+}
+
+.raid-availability-panel .section-heading {
+  margin-bottom: 0;
+}
+
+.raid-availability-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.raid-availability-card {
+  display: grid;
+  gap: 13px;
+  min-width: 0;
+  border: 1px solid rgba(124, 140, 255, 0.2);
+  border-radius: 10px;
+  padding: 15px;
+  background: rgba(8, 11, 22, 0.38);
+}
+
+.raid-availability-card.is-best {
+  border-color: rgba(200, 155, 60, 0.48);
+  background: linear-gradient(180deg, rgba(200, 155, 60, 0.1), rgba(8, 11, 22, 0.42));
+  box-shadow: inset 0 1px 0 rgba(242, 240, 232, 0.05);
+}
+
+.raid-availability-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.raid-availability-heading h3,
+.raid-availability-heading strong {
+  margin: 0;
+}
+
+.raid-availability-heading h3 {
+  font-size: 0.95rem;
+}
+
+.raid-availability-heading strong {
+  color: var(--accent);
+  font-size: 1.12rem;
+}
+
+.raid-availability-counts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.raid-availability-counts div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.raid-availability-counts dt,
+.raid-availability-counts dd {
+  margin: 0;
+  font-size: 0.78rem;
+}
+
+.raid-availability-counts dt {
+  color: var(--muted);
+}
+
+.raid-availability-counts dd {
+  color: var(--text);
+  font-weight: 800;
+}
+
+.raid-availability-counts .is-muted {
+  opacity: 0.66;
+}
+
 .survey-response-browser {
   display: grid;
   gap: 18px;
@@ -4572,6 +4656,10 @@ a.overview-activity-row:hover strong,
 .survey-bar-row {
   display: grid;
   gap: 8px;
+}
+
+.survey-bar-row.is-static {
+  padding: 5px;
 }
 
 .survey-answer {
@@ -4715,11 +4803,19 @@ a.overview-activity-row:hover strong,
   .survey-chart-grid {
     grid-template-columns: 1fr 1fr;
   }
+
+  .raid-availability-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 640px) {
   .survey-headline-grid,
   .survey-chart-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .raid-availability-grid {
     grid-template-columns: 1fr;
   }
 

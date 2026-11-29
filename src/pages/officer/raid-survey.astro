@@ -1,0 +1,173 @@
+---
+import OfficerGate from "../../components/OfficerGate.astro";
+import raidSurveyInsights from "../../data/raidSurveyInsights.json";
+import Layout from "../../layouts/Layout.astro";
+
+type Answer = { label: string; count: number };
+type Series = { id: string; title: string; answers: Answer[] };
+type AvailabilityDay = { day: string; answers: Answer[] };
+
+const total = raidSurveyInsights.responseCount;
+const series = raidSurveyInsights.series as Series[];
+const availability = raidSurveyInsights.availability as AvailabilityDay[];
+const byId = new Map(series.map((item) => [item.id, item]));
+const answerCount = (seriesId: string, label: string) =>
+  byId.get(seriesId)?.answers.find((answer) => answer.label === label)?.count ?? 0;
+const percent = (value: number, denominator = total) =>
+  denominator > 0 ? Math.round((value / denominator) * 100) : 0;
+const dayCount = (day: AvailabilityDay, label: string) =>
+  day.answers.find((answer) => answer.label === label)?.count ?? 0;
+
+const dayMetrics = availability.map((day) => {
+  const available = dayCount(day, "Available");
+  const sometimes = dayCount(day, "Sometimes available");
+  const unavailable = dayCount(day, "Unavailable");
+
+  return {
+    ...day,
+    available,
+    sometimes,
+    unavailable,
+    unanswered: Math.max(0, total - available - sometimes - unavailable),
+    coverage: percent(available),
+  };
+});
+const rankedDays = [...dayMetrics].sort((a, b) => b.available - a.available || b.sometimes - a.sometimes);
+const bestDay = rankedDays[0];
+const secondBestDay = rankedDays[1];
+const raidReady = answerCount("levelReadiness", "Yes") +
+  answerCount("levelReadiness", "No, but I expect to be level 60 before raids release");
+const roleFlexible = total - answerCount("raidOffSpec", "Prefer to stay in my main role");
+const topTimes = byId.get("raidTimes")?.answers.slice(0, 2) ?? [];
+const topClasses = byId.get("classInterest")?.answers.slice(0, 2) ?? [];
+const chartSeries = ["raidTimes", "mainSpec", "classInterest", "levelReadiness", "raidOffSpec", "raidSupport"]
+  .map((id) => byId.get(id))
+  .filter((item): item is Series => Boolean(item));
+const sourceUrl = `https://docs.google.com/spreadsheets/d/${raidSurveyInsights.source.spreadsheetId}/edit#gid=${raidSurveyInsights.source.sheetGid}`;
+
+const headlineMetrics = [
+  {
+    label: "Raid respondents",
+    value: String(total),
+    detail: `${answerCount("interest", "Yes - regularly")} plan to raid regularly`,
+  },
+  {
+    label: "Ready by raid release",
+    value: `${percent(raidReady)}%`,
+    detail: `${raidReady} of ${total} at 60 or expect to be`,
+  },
+  {
+    label: "Role-flexible",
+    value: `${percent(roleFlexible)}%`,
+    detail: `${roleFlexible} willing to switch at least sometimes`,
+  },
+  {
+    label: "Strongest night",
+    value: bestDay?.day ?? "—",
+    detail: bestDay ? `${bestDay.available} available · ${bestDay.sometimes} sometimes` : "No responses yet",
+  },
+];
+---
+
+<Layout title="Raid Survey | Might Forever">
+  <OfficerGate>
+    <section class="page-header officer-client-heading">
+      <p class="eyebrow">Officer · Raid Planning</p>
+      <h1>Raid Interest &amp; Availability</h1>
+      <p>Aggregate planning signals from the current raider survey, kept separate from identifiable responses and notes.</p>
+    </section>
+
+    <section class="dashboard-grid survey-headline-grid" aria-label="Raid survey summary">
+      {
+        headlineMetrics.map((metric) => (
+          <article class="stat-card">
+            <span>{metric.label}</span>
+            <strong>{metric.value}</strong>
+            <small>{metric.detail}</small>
+          </article>
+        ))
+      }
+    </section>
+
+    <section class="panel survey-takeaways">
+      <div class="section-heading">
+        <p class="eyebrow">Decision snapshot</p>
+        <h2>What the current responses suggest</h2>
+      </div>
+      <ul class="clean-list expectation-list">
+        <li><strong>Best attendance:</strong> {bestDay?.day} has {bestDay?.available} fully available, followed by {secondBestDay?.day} with {secondBestDay?.available}.</li>
+        <li><strong>Best start-time overlap:</strong> {topTimes.map((answer) => `${answer.label} (${answer.count})`).join(" and ")} lead the selected windows.</li>
+        <li><strong>Main-role mix:</strong> {answerCount("mainSpec", "Melee DPS")} melee DPS, {answerCount("mainSpec", "Healer")} healers, {answerCount("mainSpec", "Ranged DPS")} ranged DPS, and {answerCount("mainSpec", "Tank")} tank.</li>
+        <li><strong>Class concentration:</strong> {topClasses.map((answer) => `${answer.label} (${answer.count})`).join(" and ")} are the largest groups.</li>
+        <li><strong>Leadership bench:</strong> {raidSurveyInsights.supportVolunteerCount} respondents offered raid-team support; raid preparation and coordination leads with {answerCount("raidSupport", "Raid preparation / coordination")}.</li>
+      </ul>
+    </section>
+
+    <section class="panel raid-availability-panel" aria-labelledby="availability-title">
+      <div class="section-heading">
+        <p class="eyebrow">Weekly coverage</p>
+        <h2 id="availability-title">Availability by night</h2>
+        <p class="info-note">Full availability is shown against all {total} responses; blank answers remain visible as “No answer.”</p>
+      </div>
+      <div class="raid-availability-grid">
+        {
+          dayMetrics.map((day) => (
+            <article class={day.day === bestDay?.day ? "raid-availability-card is-best" : "raid-availability-card"}>
+              <div class="raid-availability-heading">
+                <h3>{day.day}</h3>
+                <strong>{day.coverage}%</strong>
+              </div>
+              <div class="survey-bar-track" aria-label={`${day.available} of ${total} available`}>
+                <span style={`--survey-bar-width: ${day.coverage}%`}></span>
+              </div>
+              <dl class="raid-availability-counts">
+                <div><dt>Available</dt><dd>{day.available}</dd></div>
+                <div><dt>Sometimes</dt><dd>{day.sometimes}</dd></div>
+                <div><dt>Unavailable</dt><dd>{day.unavailable}</dd></div>
+                {day.unanswered > 0 && <div class="is-muted"><dt>No answer</dt><dd>{day.unanswered}</dd></div>}
+              </dl>
+            </article>
+          ))
+        }
+      </div>
+    </section>
+
+    <section class="survey-chart-grid" aria-label="Raid survey response distributions">
+      {
+        chartSeries.map((item) => (
+          <article class="panel survey-chart-card">
+            <div class="section-heading">
+              <p class="eyebrow">{item.answers.reduce((sum, answer) => sum + answer.count, 0)} selections</p>
+              <h2>{item.title}</h2>
+            </div>
+            <div class="survey-bars">
+              {item.answers.map((answer) => {
+                const answerPercent = percent(answer.count);
+
+                return (
+                  <div class="survey-bar-row is-static">
+                    <span class="survey-bar-label">
+                      <span>{answer.label}</span>
+                      <strong>{answer.count} <small>({answerPercent}%)</small></strong>
+                    </span>
+                    <span class="survey-bar-track" aria-hidden="true">
+                      <span style={`--survey-bar-width: ${answerPercent}%`}></span>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </article>
+        ))
+      }
+    </section>
+
+    <section class="panel survey-source-panel">
+      <div>
+        <p class="eyebrow">Source &amp; privacy</p>
+        <p class="info-note">Last response: {raidSurveyInsights.lastResponseAt}. The dashboard refreshes from Google Sheets every 15 minutes and stores aggregate counts only. Review the protected sheet for names, Discord handles, and {raidSurveyInsights.commentsCount} leadership notes.</p>
+      </div>
+      <a class="filter-button is-subtle" href={sourceUrl} target="_blank" rel="noreferrer">Open response sheet</a>
+    </section>
+  </OfficerGate>
+</Layout>
