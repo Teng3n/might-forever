@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-11-29T12:39:02.202Z",
-  "responseCount": 32,
-  "lastResponseAt": "11/29/2026 1:24:27",
-  "supportVolunteerCount": 19,
-  "commentsCount": 21,
+  "generatedAt": "2026-11-29T20:56:15.988Z",
+  "responseCount": 37,
+  "lastResponseAt": "11/29/2026 12:13:24",
+  "supportVolunteerCount": 23,
+  "commentsCount": 23,
   "source": {
     "spreadsheetId": "1j3cOyXOr86n-Ajq9ZyBFq35i5CCjR66S1akaO14JDRI",
     "tabName": "Form Responses 1",
@@ -15,7 +15,7 @@
       "answers": [
         {
           "label": "Available",
-          "count": 27
+          "count": 32
         },
         {
           "label": "Sometimes available",
@@ -28,11 +28,11 @@
       "answers": [
         {
           "label": "Available",
-          "count": 21
+          "count": 24
         },
         {
           "label": "Sometimes available",
-          "count": 4
+          "count": 5
         },
         {
           "label": "Unavailable",
@@ -45,11 +45,11 @@
       "answers": [
         {
           "label": "Available",
-          "count": 21
+          "count": 24
         },
         {
           "label": "Sometimes available",
-          "count": 5
+          "count": 6
         },
         {
           "label": "Unavailable",
@@ -62,11 +62,11 @@
       "answers": [
         {
           "label": "Available",
-          "count": 20
+          "count": 23
         },
         {
           "label": "Sometimes available",
-          "count": 5
+          "count": 6
         },
         {
           "label": "Unavailable",
@@ -79,11 +79,11 @@
       "answers": [
         {
           "label": "Available",
-          "count": 15
+          "count": 16
         },
         {
           "label": "Sometimes available",
-          "count": 8
+          "count": 11
         },
         {
           "label": "Unavailable",
@@ -96,11 +96,11 @@
       "answers": [
         {
           "label": "Available",
-          "count": 18
+          "count": 19
         },
         {
           "label": "Sometimes available",
-          "count": 7
+          "count": 10
         },
         {
           "label": "Unavailable",
@@ -113,7 +113,7 @@
       "answers": [
         {
           "label": "Available",
-          "count": 26
+          "count": 31
         },
         {
           "label": "Sometimes available",
@@ -129,7 +129,7 @@
       "answers": [
         {
           "label": "Yes - regularly",
-          "count": 30
+          "count": 35
         },
         {
           "label": "Maybe - depends on the schedule",
@@ -146,11 +146,11 @@
       "title": "Main class",
       "answers": [
         {
-          "label": "Druid",
-          "count": 6
+          "label": "Paladin",
+          "count": 8
         },
         {
-          "label": "Paladin",
+          "label": "Druid",
           "count": 6
         },
         {
@@ -167,7 +167,7 @@
         },
         {
           "label": "Priest",
-          "count": 2
+          "count": 3
         },
         {
           "label": "Shaman",
@@ -175,11 +175,11 @@
         },
         {
           "label": "Warlock",
-          "count": 1
+          "count": 2
         },
         {
           "label": "Warrior",
-          "count": 1
+          "count": 2
         }
       ]
     },
@@ -189,11 +189,11 @@
       "answers": [
         {
           "label": "Yes",
-          "count": 21
+          "count": 24
         },
         {
           "label": "No, but I expect to be level 60 before raids release",
-          "count": 8
+          "count": 10
         },
         {
           "label": "No, and I may not reach level 60 before raids release",
@@ -207,19 +207,19 @@
       "answers": [
         {
           "label": "Melee DPS",
-          "count": 13
+          "count": 14
         },
         {
           "label": "Ranged DPS",
-          "count": 11
+          "count": 12
         },
         {
           "label": "Healer",
-          "count": 6
+          "count": 8
         },
         {
           "label": "Tank",
-          "count": 2
+          "count": 3
         }
       ]
     },
@@ -233,7 +233,7 @@
         },
         {
           "label": "Healer",
-          "count": 9
+          "count": 11
         }
       ]
     },
@@ -243,19 +243,19 @@
       "answers": [
         {
           "label": "Very flexible - happy to switch whenever needed",
-          "count": 13
+          "count": 15
         },
         {
           "label": "Prefer to stay in my main role",
-          "count": 8
+          "count": 9
         },
         {
           "label": "Flexible - willing to switch occasionally",
-          "count": 6
+          "count": 7
         },
         {
           "label": "Willing to switch with advance notice",
-          "count": 5
+          "count": 6
         }
       ]
     },
@@ -265,23 +265,23 @@
       "answers": [
         {
           "label": "8 PM",
-          "count": 28
+          "count": 33
         },
         {
           "label": "9 PM",
-          "count": 26
+          "count": 29
         },
         {
           "label": "7 PM",
-          "count": 23
+          "count": 26
         },
         {
           "label": "10 PM",
-          "count": 19
+          "count": 21
         },
         {
           "label": "6 PM",
-          "count": 16
+          "count": 18
         }
       ]
     },
@@ -291,19 +291,19 @@
       "answers": [
         {
           "label": "Raid preparation / coordination",
-          "count": 17
+          "count": 19
         },
         {
           "label": "Loot council",
-          "count": 6
+          "count": 8
         },
         {
           "label": "Assistant raid leadership",
-          "count": 5
+          "count": 7
         },
         {
           "label": "Recruitment / roster management",
-          "count": 5
+          "count": 6
         },
         {
           "label": "Raid leadership",
