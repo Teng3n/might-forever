@@ -1,0 +1,373 @@
+---
+import OfficerGate from "../../../components/OfficerGate.astro";
+import Layout from "../../../layouts/Layout.astro";
+---
+
+<Layout title="Raid Survey Players | Might Forever">
+  <OfficerGate>
+    <section class="page-header officer-client-heading">
+      <p class="eyebrow">Officer · Raid Planning</p>
+      <h1>Player Responses</h1>
+      <p>Review each raider’s complete survey submission, availability, role preferences, and leadership notes.</p>
+    </section>
+
+    <nav class="raid-survey-subnav" aria-label="Raid survey views">
+      <a href="/officer/raid-survey">Overall Summary</a>
+      <a href="/officer/raid-survey/players" aria-current="page">Player Responses</a>
+    </nav>
+
+    <section class="panel raid-player-toolbar" aria-label="Player response filters">
+      <label class="field raid-player-search">
+        <span>Search players</span>
+        <input type="search" placeholder="Character, Discord, class, or role" data-raid-player-search disabled />
+      </label>
+      <label class="field raid-player-class-filter">
+        <span>Class</span>
+        <select data-raid-player-class disabled>
+          <option value="">All classes</option>
+        </select>
+      </label>
+      <p class="info-note raid-player-result-count" data-raid-player-count>Loading player responses…</p>
+    </section>
+
+    <section class="raid-player-browser" aria-label="Individual raid survey responses">
+      <aside class="panel raid-player-sidebar" aria-label="Survey respondents">
+        <div class="section-heading">
+          <p class="eyebrow">Respondents</p>
+          <h2>Players</h2>
+        </div>
+        <div class="raid-player-list" data-raid-player-list aria-live="polite">
+          <p class="info-note">Player responses are loading.</p>
+        </div>
+      </aside>
+
+      <article class="panel raid-player-detail" data-raid-player-detail aria-live="polite">
+        <div class="raid-player-empty">
+          <p class="eyebrow">Individual response</p>
+          <h2>Select a player</h2>
+          <p class="info-note">Choose a respondent to review their full submission.</p>
+        </div>
+      </article>
+    </section>
+  </OfficerGate>
+</Layout>
+
+<script>
+  type SurveyAnswer = { question: string; answer: string };
+  type RaidSurveyPerson = {
+    id: string;
+    name: string;
+    discord: string;
+    submittedAt: string;
+    answers: SurveyAnswer[];
+  };
+  type RespondentResponse = {
+    ok?: boolean;
+    message?: string;
+    responseCount?: number;
+    people?: RaidSurveyPerson[];
+  };
+
+  const questions = {
+    interest: "Interest",
+    playerClass: "Class",
+    level: "Level",
+    mainSpec: "Main Spec",
+    offSpec: "Off Spec",
+    raidOffSpec: "Raid Off Spec",
+    raidTimes: "Raid Times",
+    support: "Would you be interested in supporting a raid team?",
+    notes: "Anything else raid leadership should know?",
+  } as const;
+  const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  const searchInput = document.querySelector<HTMLInputElement>("[data-raid-player-search]");
+  const classSelect = document.querySelector<HTMLSelectElement>("[data-raid-player-class]");
+  const resultCount = document.querySelector<HTMLElement>("[data-raid-player-count]");
+  const playerList = document.querySelector<HTMLElement>("[data-raid-player-list]");
+  const playerDetail = document.querySelector<HTMLElement>("[data-raid-player-detail]");
+  let people: RaidSurveyPerson[] = [];
+  let selectedPlayerId = "";
+  let request: Promise<void> | undefined;
+
+  const answerFor = (person: RaidSurveyPerson, question: string) =>
+    person.answers.find((answer) => answer.question === question)?.answer ?? "";
+
+  const splitAnswer = (value: string) => value.split(",").map((item) => item.trim()).filter(Boolean);
+
+  const appendField = (list: HTMLDListElement, label: string, value: string) => {
+    const item = document.createElement("div");
+    const term = document.createElement("dt");
+    const description = document.createElement("dd");
+    term.textContent = label;
+    description.textContent = value || "No response";
+    item.append(term, description);
+    list.append(item);
+  };
+
+  const createChipList = (values: string[], emptyMessage: string) => {
+    const list = document.createElement("ul");
+    list.className = "raid-player-chip-list";
+
+    if (values.length === 0) {
+      const item = document.createElement("li");
+      item.className = "is-empty";
+      item.textContent = emptyMessage;
+      list.append(item);
+      return list;
+    }
+
+    for (const value of values) {
+      const item = document.createElement("li");
+      item.textContent = value;
+      list.append(item);
+    }
+
+    return list;
+  };
+
+  const createSectionHeading = (eyebrowText: string, titleText: string) => {
+    const heading = document.createElement("div");
+    heading.className = "section-heading";
+    const eyebrow = document.createElement("p");
+    eyebrow.className = "eyebrow";
+    eyebrow.textContent = eyebrowText;
+    const title = document.createElement("h3");
+    title.textContent = titleText;
+    heading.append(eyebrow, title);
+    return heading;
+  };
+
+  const renderPlayerDetail = () => {
+    if (!playerDetail) {
+      return;
+    }
+
+    playerDetail.replaceChildren();
+    const person = people.find((candidate) => candidate.id === selectedPlayerId);
+
+    if (!person) {
+      const empty = document.createElement("div");
+      empty.className = "raid-player-empty";
+      const eyebrow = document.createElement("p");
+      eyebrow.className = "eyebrow";
+      eyebrow.textContent = "Individual response";
+      const title = document.createElement("h2");
+      title.textContent = "Select a player";
+      const note = document.createElement("p");
+      note.className = "info-note";
+      note.textContent = "Choose a respondent to review their full submission.";
+      empty.append(eyebrow, title, note);
+      playerDetail.append(empty);
+      return;
+    }
+
+    const header = document.createElement("header");
+    header.className = "raid-player-detail-heading";
+    const identity = document.createElement("div");
+    const eyebrow = document.createElement("p");
+    eyebrow.className = "eyebrow";
+    eyebrow.textContent = "Individual response";
+    const title = document.createElement("h2");
+    title.textContent = person.name;
+    const meta = document.createElement("p");
+    meta.className = "info-note";
+    meta.textContent = `${person.discord ? `Discord: ${person.discord}` : "No Discord provided"} · Submitted ${person.submittedAt || "time unavailable"}`;
+    identity.append(eyebrow, title, meta);
+
+    const badges = document.createElement("div");
+    badges.className = "raid-player-badges";
+    for (const value of [answerFor(person, questions.playerClass), answerFor(person, questions.mainSpec)]) {
+      if (!value) continue;
+      const badge = document.createElement("span");
+      badge.textContent = value;
+      badges.append(badge);
+    }
+    header.append(identity, badges);
+
+    const profileSection = document.createElement("section");
+    profileSection.className = "raid-player-response-section";
+    profileSection.append(createSectionHeading("Raid profile", "Character & role"));
+    const profile = document.createElement("dl");
+    profile.className = "raid-player-profile-grid";
+    appendField(profile, "Raid interest", answerFor(person, questions.interest));
+    appendField(profile, "Main class", answerFor(person, questions.playerClass));
+    appendField(profile, "Level 60 readiness", answerFor(person, questions.level));
+    appendField(profile, "Main role", answerFor(person, questions.mainSpec));
+    appendField(profile, "Off-spec roles", answerFor(person, questions.offSpec));
+    appendField(profile, "Role flexibility", answerFor(person, questions.raidOffSpec));
+    profileSection.append(profile);
+
+    const availabilitySection = document.createElement("section");
+    availabilitySection.className = "raid-player-response-section";
+    availabilitySection.append(createSectionHeading("Schedule", "Weekly availability"));
+    const availabilityGrid = document.createElement("div");
+    availabilityGrid.className = "raid-player-week";
+    for (const day of days) {
+      const value = answerFor(person, day);
+      const card = document.createElement("div");
+      card.className = "raid-player-day";
+      card.dataset.availability = value.toLowerCase().replaceAll(" ", "-") || "no-answer";
+      const dayName = document.createElement("strong");
+      dayName.textContent = day.slice(0, 3);
+      const status = document.createElement("span");
+      status.textContent = value || "No answer";
+      card.append(dayName, status);
+      availabilityGrid.append(card);
+    }
+    availabilitySection.append(availabilityGrid);
+
+    const preferencesSection = document.createElement("section");
+    preferencesSection.className = "raid-player-response-section raid-player-preference-grid";
+    const times = document.createElement("div");
+    times.append(createSectionHeading("Timing", "Selected start times"));
+    times.append(createChipList(splitAnswer(answerFor(person, questions.raidTimes)), "No raid times selected"));
+    const support = document.createElement("div");
+    support.append(createSectionHeading("Guild support", "Team contributions"));
+    support.append(createChipList(splitAnswer(answerFor(person, questions.support)), "No support roles selected"));
+    preferencesSection.append(times, support);
+
+    const notesSection = document.createElement("section");
+    notesSection.className = "raid-player-response-section raid-player-notes";
+    notesSection.append(createSectionHeading("Leadership notes", "Additional context"));
+    const notes = document.createElement("p");
+    notes.textContent = answerFor(person, questions.notes) || "No additional notes.";
+    notesSection.append(notes);
+
+    playerDetail.append(header, profileSection, availabilitySection, preferencesSection, notesSection);
+  };
+
+  const filteredPeople = () => {
+    const query = searchInput?.value.trim().toLowerCase() ?? "";
+    const selectedClass = classSelect?.value ?? "";
+
+    return people.filter((person) => {
+      const playerClass = answerFor(person, questions.playerClass);
+      const haystack = [
+        person.name,
+        person.discord,
+        playerClass,
+        answerFor(person, questions.mainSpec),
+      ].join(" ").toLowerCase();
+
+      return (!query || haystack.includes(query)) && (!selectedClass || playerClass === selectedClass);
+    });
+  };
+
+  const renderPlayerList = () => {
+    if (!playerList) {
+      return;
+    }
+
+    const visiblePeople = filteredPeople();
+    playerList.replaceChildren();
+
+    if (resultCount) {
+      resultCount.textContent = `${visiblePeople.length} of ${people.length} players`;
+    }
+
+    if (!visiblePeople.some((person) => person.id === selectedPlayerId)) {
+      selectedPlayerId = visiblePeople[0]?.id ?? "";
+    }
+
+    if (visiblePeople.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "info-note";
+      empty.textContent = "No players match those filters.";
+      playerList.append(empty);
+      renderPlayerDetail();
+      return;
+    }
+
+    for (const person of visiblePeople) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "raid-player-list-item";
+      button.dataset.selected = String(person.id === selectedPlayerId);
+      button.setAttribute("aria-pressed", String(person.id === selectedPlayerId));
+      const name = document.createElement("strong");
+      name.textContent = person.name;
+      const profile = document.createElement("span");
+      const playerClass = answerFor(person, questions.playerClass) || "Class not provided";
+      const mainSpec = answerFor(person, questions.mainSpec) || "Role not provided";
+      profile.textContent = `${playerClass} · ${mainSpec}`;
+      const discord = document.createElement("small");
+      discord.textContent = person.discord || "No Discord provided";
+      button.append(name, profile, discord);
+      button.addEventListener("click", () => {
+        selectedPlayerId = person.id;
+        renderPlayerList();
+      });
+      playerList.append(button);
+    }
+
+    renderPlayerDetail();
+  };
+
+  const populateClassFilter = () => {
+    if (!classSelect) {
+      return;
+    }
+
+    const classes = [...new Set(people.map((person) => answerFor(person, questions.playerClass)).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b));
+    classSelect.replaceChildren();
+    const all = document.createElement("option");
+    all.value = "";
+    all.textContent = "All classes";
+    classSelect.append(all);
+
+    for (const playerClass of classes) {
+      const option = document.createElement("option");
+      option.value = playerClass;
+      option.textContent = playerClass;
+      classSelect.append(option);
+    }
+
+    classSelect.disabled = false;
+  };
+
+  const loadPlayers = () => {
+    if (people.length > 0 || request) {
+      return request;
+    }
+
+    request = (async () => {
+      try {
+        const response = await fetch("/api/raid-survey-respondents", {
+          method: "GET",
+          headers: { Accept: "application/json" },
+        });
+        const result = (await response.json()) as RespondentResponse;
+
+        if (!response.ok || result.ok !== true || !Array.isArray(result.people)) {
+          throw new Error(result.message ?? "Player responses are unavailable.");
+        }
+
+        people = [...result.people].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+        selectedPlayerId = people[0]?.id ?? "";
+        if (searchInput) searchInput.disabled = false;
+        populateClassFilter();
+        renderPlayerList();
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Player responses are unavailable.";
+        if (playerList) {
+          playerList.replaceChildren();
+          const note = document.createElement("p");
+          note.className = "info-note";
+          note.textContent = message;
+          playerList.append(note);
+        }
+        if (resultCount) resultCount.textContent = message;
+      } finally {
+        request = undefined;
+      }
+    })();
+
+    return request;
+  };
+
+  searchInput?.addEventListener("input", renderPlayerList);
+  classSelect?.addEventListener("change", renderPlayerList);
+  window.addEventListener("might:officer-unlocked", () => void loadPlayers());
+  void loadPlayers();
+</script>

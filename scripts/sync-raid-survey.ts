@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { createCipheriv, createHmac, randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { config as loadEnv } from "dotenv";
 import { google } from "googleapis";
@@ -30,6 +31,9 @@ const spreadsheetId = String(
 const range = String(process.env.RAID_SURVEY_RESPONSES_RANGE ?? "'Form Responses 1'!A:S").trim();
 const sheetGid = String(process.env.RAID_SURVEY_SHEET_GID ?? "125853819").trim();
 const serviceAccountJson = String(process.env.GOOGLE_SERVICE_ACCOUNT_JSON ?? "").trim();
+const surveyEncryptionKey = String(
+  process.env.RAID_SURVEY_DATA_ENCRYPTION_KEY ?? process.env.SURVEY_DATA_ENCRYPTION_KEY ?? "",
+).trim();
 
 const availabilityHeaders = [
   "Monday",
@@ -59,6 +63,8 @@ const seriesDefinitions: SeriesDefinition[] = [
 
 const commentsHeader = "Anything else raid leadership should know?";
 const supportHeader = "Would you be interested in supporting a raid team?";
+const mainHeader = "Main";
+const discordHeader = "Discord";
 const clean = (value: unknown) => String(value ?? "").trim();
 const formatJson = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
@@ -75,6 +81,31 @@ const loadCredentials = () => {
   }
 
   return credentials;
+};
+
+const loadEncryptionKey = () => {
+  if (!surveyEncryptionKey) {
+    throw new Error("Missing RAID_SURVEY_DATA_ENCRYPTION_KEY or SURVEY_DATA_ENCRYPTION_KEY.");
+  }
+
+  const key = Buffer.from(surveyEncryptionKey, "base64");
+
+  if (key.length !== 32) {
+    throw new Error("The raid survey encryption key must be a base64-encoded 32-byte key.");
+  }
+
+  return key;
+};
+
+const encryptPrivateSurveyData = (plaintext: string, key: Buffer) => {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final(), cipher.getAuthTag()]);
+
+  return {
+    iv: iv.toString("base64"),
+    ciphertext: encrypted.toString("base64"),
+  };
 };
 
 const countAnswers = (rows: SheetRow[], columnIndex: number, splitAnswers = false): AnswerCount[] => {
@@ -142,6 +173,8 @@ async function main() {
   }));
   const supportColumnIndex = requireColumn(supportHeader);
   const commentsColumnIndex = requireColumn(commentsHeader);
+  const mainColumnIndex = requireColumn(mainHeader);
+  const discordColumnIndex = requireColumn(discordHeader);
   const aggregateCore = {
     responseCount: rows.length,
     lastResponseAt: clean(rows.at(-1)?.[0]),
@@ -187,7 +220,65 @@ async function main() {
     console.log(`Raid survey insights unchanged (${rows.length} responses).`);
   }
 
-  console.log("Generated output contains aggregate counts only; names and free-text responses remain in Google Sheets.");
+  const encryptionKey = loadEncryptionKey();
+  const privateQuestionHeaders = headers.slice(3).filter(Boolean);
+  const people = rows.map((row, index) => {
+    const name = clean(row[mainColumnIndex]) || "Unknown player";
+    const discord = clean(row[discordColumnIndex]);
+    const submittedAt = clean(row[0]);
+    const stableId = createHmac("sha256", encryptionKey)
+      .update(`${submittedAt}|${name}|${discord}|${index}`)
+      .digest("hex")
+      .slice(0, 16);
+
+    return {
+      id: `raid-response-${stableId}`,
+      name,
+      discord,
+      submittedAt,
+      answers: privateQuestionHeaders.map((question) => ({
+        question,
+        answer: clean(row[headers.indexOf(question)]),
+      })),
+    };
+  });
+  const privateData = {
+    version: 1,
+    generatedAt,
+    responseCount: rows.length,
+    people,
+  };
+  const privatePlaintext = JSON.stringify(privateData);
+  const privateTargetPath = path.join(root, "src/data/raidSurveyResponses.enc.json");
+  const previousPrivateText = await fs.readFile(privateTargetPath, "utf8").catch(() => "");
+  const contentHash = createHmac("sha256", encryptionKey).update(privatePlaintext).digest("hex");
+  let previousPrivateHash = "";
+
+  try {
+    previousPrivateHash = clean((JSON.parse(previousPrivateText) as { contentHash?: string }).contentHash);
+  } catch {
+    previousPrivateHash = "";
+  }
+
+  if (contentHash !== previousPrivateHash) {
+    const encrypted = encryptPrivateSurveyData(privatePlaintext, encryptionKey);
+    const privateEnvelope = {
+      version: 1,
+      algorithm: "AES-256-GCM",
+      generatedAt,
+      responseCount: rows.length,
+      source: aggregateCore.source,
+      contentHash,
+      ...encrypted,
+    };
+
+    await fs.writeFile(privateTargetPath, formatJson(privateEnvelope), "utf8");
+    console.log(`Encrypted raid survey player data updated (${rows.length} responses).`);
+  } else {
+    console.log(`Encrypted raid survey player data unchanged (${rows.length} responses).`);
+  }
+
+  console.log("Names and individual answers are encrypted at rest and served only through officer authentication.");
 }
 
 await main().catch((error: unknown) => {

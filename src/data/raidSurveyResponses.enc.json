@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "algorithm": "AES-256-GCM",
+  "generatedAt": "",
+  "responseCount": 0,
+  "contentHash": "",
+  "iv": "",
+  "ciphertext": ""
+}

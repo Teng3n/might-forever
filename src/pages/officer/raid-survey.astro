@@ -77,6 +77,11 @@ const headlineMetrics = [
       <p>Aggregate planning signals from the current raider survey, kept separate from identifiable responses and notes.</p>
     </section>
 
+    <nav class="raid-survey-subnav" aria-label="Raid survey views">
+      <a href="/officer/raid-survey" aria-current="page">Overall Summary</a>
+      <a href="/officer/raid-survey/players">Player Responses</a>
+    </nav>
+
     <section class="dashboard-grid survey-headline-grid" aria-label="Raid survey summary">
       {
         headlineMetrics.map((metric) => (
@@ -165,9 +170,12 @@ const headlineMetrics = [
     <section class="panel survey-source-panel">
       <div>
         <p class="eyebrow">Source &amp; privacy</p>
-        <p class="info-note">Last response: {raidSurveyInsights.lastResponseAt}. The dashboard refreshes from Google Sheets every 15 minutes and stores aggregate counts only. Review the protected sheet for names, Discord handles, and {raidSurveyInsights.commentsCount} leadership notes.</p>
+        <p class="info-note">Last response: {raidSurveyInsights.lastResponseAt}. The dashboard refreshes from Google Sheets every 15 minutes and stores aggregate counts only. Individual answers and {raidSurveyInsights.commentsCount} leadership notes are encrypted and available in Player Responses.</p>
       </div>
-      <a class="filter-button is-subtle" href={sourceUrl} target="_blank" rel="noreferrer">Open response sheet</a>
+      <div class="survey-source-actions">
+        <a class="filter-button is-subtle" href="/officer/raid-survey/players">View Player Responses</a>
+        <a class="filter-button is-subtle" href={sourceUrl} target="_blank" rel="noreferrer">Open Response Sheet</a>
+      </div>
     </section>
   </OfficerGate>
 </Layout>
