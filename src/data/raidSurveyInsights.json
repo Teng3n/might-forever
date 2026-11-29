@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-11-29T22:27:59.815Z",
+  "generatedAt": "2026-11-29T23:56:30.889Z",
   "responseCount": 38,
-  "lastResponseAt": "11/29/2026 13:08:52",
-  "supportVolunteerCount": 24,
+  "lastResponseAt": "11/29/2026 14:55:48",
+  "supportVolunteerCount": 23,
   "commentsCount": 24,
   "source": {
     "spreadsheetId": "1j3cOyXOr86n-Ajq9ZyBFq35i5CCjR66S1akaO14JDRI",
@@ -28,7 +28,7 @@
       "answers": [
         {
           "label": "Available",
-          "count": 24
+          "count": 25
         },
         {
           "label": "Sometimes available",
@@ -45,7 +45,7 @@
       "answers": [
         {
           "label": "Available",
-          "count": 24
+          "count": 25
         },
         {
           "label": "Sometimes available",
@@ -62,7 +62,7 @@
       "answers": [
         {
           "label": "Available",
-          "count": 23
+          "count": 24
         },
         {
           "label": "Sometimes available",
@@ -79,7 +79,7 @@
       "answers": [
         {
           "label": "Available",
-          "count": 16
+          "count": 17
         },
         {
           "label": "Sometimes available",
@@ -96,7 +96,7 @@
       "answers": [
         {
           "label": "Available",
-          "count": 19
+          "count": 20
         },
         {
           "label": "Sometimes available",
@@ -147,7 +147,7 @@
       "answers": [
         {
           "label": "Paladin",
-          "count": 9
+          "count": 8
         },
         {
           "label": "Druid",
@@ -170,15 +170,15 @@
           "count": 3
         },
         {
+          "label": "Warrior",
+          "count": 3
+        },
+        {
           "label": "Shaman",
           "count": 2
         },
         {
           "label": "Warlock",
-          "count": 2
-        },
-        {
-          "label": "Warrior",
           "count": 2
         }
       ]
@@ -189,11 +189,11 @@
       "answers": [
         {
           "label": "Yes",
-          "count": 24
+          "count": 25
         },
         {
           "label": "No, but I expect to be level 60 before raids release",
-          "count": 11
+          "count": 10
         },
         {
           "label": "No, and I may not reach level 60 before raids release",
@@ -215,11 +215,11 @@
         },
         {
           "label": "Healer",
-          "count": 9
+          "count": 8
         },
         {
           "label": "Tank",
-          "count": 3
+          "count": 4
         }
       ]
     },
@@ -228,12 +228,12 @@
       "title": "Available off-spec roles",
       "answers": [
         {
-          "label": "Healer",
+          "label": "Tank",
           "count": 12
         },
         {
-          "label": "Tank",
-          "count": 12
+          "label": "Healer",
+          "count": 11
         }
       ]
     },
@@ -291,11 +291,11 @@
       "answers": [
         {
           "label": "Raid preparation / coordination",
-          "count": 20
+          "count": 19
         },
         {
           "label": "Loot council",
-          "count": 9
+          "count": 8
         },
         {
           "label": "Assistant raid leadership",
@@ -303,7 +303,7 @@
         },
         {
           "label": "Recruitment / roster management",
-          "count": 7
+          "count": 6
         },
         {
           "label": "Raid leadership",
