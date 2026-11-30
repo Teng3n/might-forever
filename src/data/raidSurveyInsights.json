@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-11-30T02:33:16.585Z",
-  "responseCount": 39,
-  "lastResponseAt": "11/29/2026 18:29:57",
+  "generatedAt": "2026-11-30T12:21:50.693Z",
+  "responseCount": 40,
+  "lastResponseAt": "11/29/2026 22:32:04",
   "supportVolunteerCount": 24,
   "commentsCount": 25,
   "source": {
@@ -15,7 +15,7 @@
       "answers": [
         {
           "label": "Available",
-          "count": 34
+          "count": 35
         },
         {
           "label": "Sometimes available",
@@ -28,7 +28,7 @@
       "answers": [
         {
           "label": "Available",
-          "count": 25
+          "count": 26
         },
         {
           "label": "Sometimes available",
@@ -45,7 +45,7 @@
       "answers": [
         {
           "label": "Available",
-          "count": 25
+          "count": 26
         },
         {
           "label": "Sometimes available",
@@ -62,7 +62,7 @@
       "answers": [
         {
           "label": "Available",
-          "count": 24
+          "count": 25
         },
         {
           "label": "Sometimes available",
@@ -79,7 +79,7 @@
       "answers": [
         {
           "label": "Available",
-          "count": 17
+          "count": 18
         },
         {
           "label": "Sometimes available",
@@ -117,7 +117,7 @@
         },
         {
           "label": "Sometimes available",
-          "count": 6
+          "count": 7
         }
       ]
     }
@@ -132,11 +132,11 @@
           "count": 37
         },
         {
-          "label": "Maybe - depends on the schedule",
-          "count": 1
+          "label": "Yes - occasionally or as a fill-in",
+          "count": 2
         },
         {
-          "label": "Yes - occasionally or as a fill-in",
+          "label": "Maybe - depends on the schedule",
           "count": 1
         }
       ]
@@ -170,12 +170,12 @@
           "count": 4
         },
         {
-          "label": "Warrior",
+          "label": "Shaman",
           "count": 3
         },
         {
-          "label": "Shaman",
-          "count": 2
+          "label": "Warrior",
+          "count": 3
         },
         {
           "label": "Warlock",
@@ -189,7 +189,7 @@
       "answers": [
         {
           "label": "Yes",
-          "count": 25
+          "count": 26
         },
         {
           "label": "No, but I expect to be level 60 before raids release",
@@ -207,7 +207,7 @@
       "answers": [
         {
           "label": "Melee DPS",
-          "count": 14
+          "count": 15
         },
         {
           "label": "Ranged DPS",
@@ -255,7 +255,7 @@
         },
         {
           "label": "Willing to switch with advance notice",
-          "count": 6
+          "count": 7
         }
       ]
     },
@@ -265,23 +265,23 @@
       "answers": [
         {
           "label": "8 PM",
-          "count": 35
+          "count": 36
         },
         {
           "label": "9 PM",
-          "count": 31
+          "count": 32
         },
         {
           "label": "7 PM",
-          "count": 26
+          "count": 27
         },
         {
           "label": "10 PM",
-          "count": 22
+          "count": 23
         },
         {
           "label": "6 PM",
-          "count": 18
+          "count": 19
         }
       ]
     },
