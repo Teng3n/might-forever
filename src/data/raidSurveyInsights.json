@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-11-29T23:56:30.889Z",
-  "responseCount": 38,
-  "lastResponseAt": "11/29/2026 14:55:48",
-  "supportVolunteerCount": 23,
-  "commentsCount": 24,
+  "generatedAt": "2026-11-30T02:33:16.585Z",
+  "responseCount": 39,
+  "lastResponseAt": "11/29/2026 18:29:57",
+  "supportVolunteerCount": 24,
+  "commentsCount": 25,
   "source": {
     "spreadsheetId": "1j3cOyXOr86n-Ajq9ZyBFq35i5CCjR66S1akaO14JDRI",
     "tabName": "Form Responses 1",
@@ -15,7 +15,7 @@
       "answers": [
         {
           "label": "Available",
-          "count": 33
+          "count": 34
         },
         {
           "label": "Sometimes available",
@@ -113,7 +113,7 @@
       "answers": [
         {
           "label": "Available",
-          "count": 32
+          "count": 33
         },
         {
           "label": "Sometimes available",
@@ -129,7 +129,7 @@
       "answers": [
         {
           "label": "Yes - regularly",
-          "count": 36
+          "count": 37
         },
         {
           "label": "Maybe - depends on the schedule",
@@ -162,12 +162,12 @@
           "count": 5
         },
         {
-          "label": "Rogue",
+          "label": "Priest",
           "count": 4
         },
         {
-          "label": "Priest",
-          "count": 3
+          "label": "Rogue",
+          "count": 4
         },
         {
           "label": "Warrior",
@@ -197,7 +197,7 @@
         },
         {
           "label": "No, and I may not reach level 60 before raids release",
-          "count": 3
+          "count": 4
         }
       ]
     },
@@ -215,7 +215,7 @@
         },
         {
           "label": "Healer",
-          "count": 8
+          "count": 9
         },
         {
           "label": "Tank",
@@ -243,7 +243,7 @@
       "answers": [
         {
           "label": "Very flexible - happy to switch whenever needed",
-          "count": 15
+          "count": 16
         },
         {
           "label": "Prefer to stay in my main role",
@@ -265,11 +265,11 @@
       "answers": [
         {
           "label": "8 PM",
-          "count": 34
+          "count": 35
         },
         {
           "label": "9 PM",
-          "count": 30
+          "count": 31
         },
         {
           "label": "7 PM",
@@ -295,7 +295,7 @@
         },
         {
           "label": "Loot council",
-          "count": 8
+          "count": 9
         },
         {
           "label": "Assistant raid leadership",
@@ -303,7 +303,7 @@
         },
         {
           "label": "Recruitment / roster management",
-          "count": 6
+          "count": 7
         },
         {
           "label": "Raid leadership",
