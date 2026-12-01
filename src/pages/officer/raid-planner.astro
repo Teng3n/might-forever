@@ -260,12 +260,23 @@ import Layout from "../../layouts/Layout.astro";
   const getPreferredRaidRole = (member: RosterMember) =>
     eligibility?.eligibleRolesBySlug.get(member.slug) ?? parseRaidRole(member.role);
   const isRaidOptIn = (slug: string) => eligibility?.eligibleRolesBySlug.has(slug) ?? false;
+  const canAddSearchResult = (slug: string) =>
+    Boolean(eligibility && (isRaidOptIn(slug) || !eligibility.respondedSlugs.has(slug)));
   const getPoolQuery = () => normalizeRaidSurveyName(search?.value ?? "");
-  const matchesPoolSearch = (member: RosterMember, query: string) => Boolean(
-    eligibility && query && (isRaidOptIn(member.slug) ||
-      (member.level < levelCap && !eligibility.respondedSlugs.has(member.slug))) &&
-      normalizeRaidSurveyName(member.name).includes(query),
-  );
+  const withinOneEdit = (left: string, right: string) => {
+    const [shorter, longer] = left.length <= right.length ? [left, right] : [right, left];
+    if (longer.length - shorter.length > 1) return false;
+    let mismatch = 0;
+    while (mismatch < shorter.length && shorter[mismatch] === longer[mismatch]) mismatch += 1;
+    const skip = shorter.length === longer.length ? 1 : 0;
+    return shorter.slice(mismatch + skip) === longer.slice(mismatch + 1);
+  };
+  const matchesRosterName = (member: RosterMember, query: string) => {
+    if (!query) return false;
+    const name = normalizeRaidSurveyName(member.name);
+    return name.includes(query) || (query.length >= 5 &&
+      (withinOneEdit(name, query) || withinOneEdit(normalizeRaidSurveyName(member.firstName), query)));
+  };
   const refreshSurveyMatches = () => {
     eligibility = surveyResponses ? matchRaidSurveyResponses(roster, surveyResponses, plan.surveyLinks) : null;
   };
@@ -324,7 +335,7 @@ import Layout from "../../layouts/Layout.astro";
     const member = getMember(slug);
     if (!target || !member || target.locked || source?.locked) return;
     const current = source?.assignments.find((assignment) => assignment.characterSlug === slug);
-    if (!current && !isRaidOptIn(slug) && !matchesPoolSearch(member, getPoolQuery())) return;
+    if (!current && !isRaidOptIn(slug) && !(canAddSearchResult(slug) && matchesRosterName(member, getPoolQuery()))) return;
     const targetCount = target.assignments.filter((assignment) => assignment.raidGroup === group && assignment.characterSlug !== slug).length;
     if (targetCount >= 5 || (!current && target.assignments.length >= 20)) return;
 
@@ -429,30 +440,38 @@ import Layout from "../../layouts/Layout.astro";
   const renderPool = () => {
     if (!poolList) return;
     poolList.replaceChildren();
-    const assigned = new Set(plan.teams.flatMap((team) => team.assignments.map((assignment) => assignment.characterSlug)));
+    const assigned = new Map(plan.teams.flatMap((team) =>
+      team.assignments.map((assignment) => [assignment.characterSlug, team.name] as const),
+    ));
     const query = getPoolQuery();
     const selectedRole = roleFilter?.value ?? "all";
     const isSearching = query.length > 0;
-    if (search) search.disabled = !eligibility;
     if (roleFilter) roleFilter.disabled = !eligibility || isSearching;
-    const visible = roster.filter((member) => {
+    const matches = isSearching ? roster.filter((member) => matchesRosterName(member, query)) : roster;
+    const visible = matches.filter((member) => {
       if (assigned.has(member.slug)) return false;
-      if (isSearching) return matchesPoolSearch(member, query);
+      if (isSearching) return canAddSearchResult(member.slug);
       return isRaidOptIn(member.slug) && (selectedRole === "all" || getPreferredRaidRole(member) === selectedRole);
     });
+    const unavailable = isSearching
+      ? matches.filter((member) => assigned.has(member.slug) || !canAddSearchResult(member.slug))
+      : [];
     if (!visible.some((member) => member.slug === selectedPoolSlug)) selectedPoolSlug = "";
-    const sourceLabel = surveySource === "live" ? "Live survey" : "Synced survey";
-    setText("[data-visible-pool-count]", eligibility ? `${visible.length} ${isSearching ? "matching" : "available"} · ${sourceLabel}` : "Survey unavailable");
+    const sourceLabel = !eligibility ? "Survey unavailable" : surveySource === "live" ? "Live survey" : "Synced survey";
+    setText("[data-visible-pool-count]", isSearching ? `${matches.length} matching · ${sourceLabel}`
+      : eligibility ? `${visible.length} available · ${sourceLabel}` : sourceLabel);
+
+    const addHeading = (text: string) => {
+      const heading = document.createElement("div");
+      heading.className = "raid-frame-pool-search-heading";
+      heading.textContent = text;
+      poolList.append(heading);
+    };
 
     const optIns = visible.filter((member) => isRaidOptIn(member.slug));
     const otherResults = visible.filter((member) => !isRaidOptIn(member.slug));
     for (const member of [...optIns, ...otherResults]) {
-      if (member === otherResults[0]) {
-        const heading = document.createElement("div");
-        heading.className = "raid-frame-pool-search-heading";
-        heading.textContent = "Below level 60 · No matched survey response";
-        poolList.append(heading);
-      }
+      if (member === otherResults[0]) addHeading("No matched survey response");
       const card = document.createElement("button");
       const name = document.createElement("strong");
       const role = getPreferredRaidRole(member);
@@ -500,10 +519,24 @@ import Layout from "../../layouts/Layout.astro";
       card.addEventListener("dragend", () => { draggedSlug = ""; card.classList.remove("is-dragging"); });
       poolList.append(card);
     }
+    if (unavailable.length) addHeading("Unavailable to add");
+    for (const member of unavailable) {
+      const row = document.createElement("div");
+      const name = document.createElement("strong");
+      const reason = document.createElement("small");
+      const team = assigned.get(member.slug);
+      row.className = "raid-frame-pool-unavailable";
+      row.style.setProperty("--class-color", classColors[member.className] ?? "#7c8cff");
+      name.textContent = member.name;
+      name.title = `${member.name} · Level ${member.level} ${member.className}`;
+      reason.textContent = team ? `Assigned to ${team}` : !eligibility ? "Survey unavailable" : "No confirmed raid opt-in";
+      row.append(name, reason);
+      poolList.append(row);
+    }
     if (poolEmpty) {
-      poolEmpty.hidden = visible.length > 0;
-      poolEmpty.textContent = !eligibility ? "Raid survey responses could not load. Use Reload to try again."
-        : isSearching ? "No unassigned opt-ins or below-60 characters without a matched response fit that search."
+      poolEmpty.hidden = visible.length > 0 || unavailable.length > 0;
+      poolEmpty.textContent = isSearching ? "No guild characters match that name."
+        : !eligibility ? "Raid survey responses could not load. Use Reload to try again."
         : selectedRole !== "all" ? "No unassigned raid opt-ins match this role."
         : "No unassigned survey respondents have opted in to raid.";
     }
