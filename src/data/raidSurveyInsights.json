@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-11-30T12:21:50.693Z",
-  "responseCount": 40,
-  "lastResponseAt": "11/29/2026 22:32:04",
+  "generatedAt": "2026-12-01T02:55:48.525Z",
+  "responseCount": 41,
+  "lastResponseAt": "11/30/2026 7:42:21",
   "supportVolunteerCount": 24,
   "commentsCount": 25,
   "source": {
@@ -15,7 +15,7 @@
       "answers": [
         {
           "label": "Available",
-          "count": 35
+          "count": 36
         },
         {
           "label": "Sometimes available",
@@ -28,7 +28,7 @@
       "answers": [
         {
           "label": "Available",
-          "count": 26
+          "count": 27
         },
         {
           "label": "Sometimes available",
@@ -45,7 +45,7 @@
       "answers": [
         {
           "label": "Available",
-          "count": 26
+          "count": 27
         },
         {
           "label": "Sometimes available",
@@ -113,7 +113,7 @@
       "answers": [
         {
           "label": "Available",
-          "count": 33
+          "count": 34
         },
         {
           "label": "Sometimes available",
@@ -129,7 +129,7 @@
       "answers": [
         {
           "label": "Yes - regularly",
-          "count": 37
+          "count": 38
         },
         {
           "label": "Yes - occasionally or as a fill-in",
@@ -163,7 +163,7 @@
         },
         {
           "label": "Priest",
-          "count": 4
+          "count": 5
         },
         {
           "label": "Rogue",
@@ -189,7 +189,7 @@
       "answers": [
         {
           "label": "Yes",
-          "count": 26
+          "count": 27
         },
         {
           "label": "No, but I expect to be level 60 before raids release",
@@ -211,7 +211,7 @@
         },
         {
           "label": "Ranged DPS",
-          "count": 12
+          "count": 13
         },
         {
           "label": "Healer",
@@ -229,7 +229,7 @@
       "answers": [
         {
           "label": "Tank",
-          "count": 12
+          "count": 13
         },
         {
           "label": "Healer",
@@ -247,7 +247,7 @@
         },
         {
           "label": "Prefer to stay in my main role",
-          "count": 9
+          "count": 10
         },
         {
           "label": "Flexible - willing to switch occasionally",
@@ -265,19 +265,19 @@
       "answers": [
         {
           "label": "8 PM",
-          "count": 36
+          "count": 37
         },
         {
           "label": "9 PM",
-          "count": 32
+          "count": 33
         },
         {
           "label": "7 PM",
-          "count": 27
+          "count": 28
         },
         {
           "label": "10 PM",
-          "count": 23
+          "count": 24
         },
         {
           "label": "6 PM",
