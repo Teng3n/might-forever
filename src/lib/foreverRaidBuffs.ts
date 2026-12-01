@@ -13,9 +13,8 @@ type BuffRule = {
   scope: "raid" | "party" | "debuff" | "utility";
   sources: readonly BuffSource[];
   note?: string;
-  optionLabel?: string;
+  singleProviderLabel?: string;
   countBlessings?: boolean;
-  sharedCurseSlot?: boolean;
 };
 
 const classSource = (className: string, ability: string): BuffSource => ({ className, ability });
@@ -46,33 +45,29 @@ const rules: readonly BuffRule[] = [
   },
   { name: "Strength of Earth Totem", scope: "raid", sources: [classSource("Shaman", "Strength of Earth Totem")] },
   {
-    name: "Windfury / Grace of Air / Flametongue", scope: "raid", optionLabel: "Choose totems",
-    sources: [classSource("Shaman", "Windfury, Grace of Air or Flametongue Totem")],
-    note: "All reach the raid in range. Windfury and Flametongue are mutually exclusive. Grace of Air can coexist with either, but running it with Windfury requires two Shamans because both use the Air slot.",
-  },
-  {
-    name: "Paladin auras", scope: "party", sources: [classSource("Paladin", "Devotion, Concentration or Retribution Aura")],
-    note: "These auras reach the Paladin’s own party. Pick one aura per Paladin for the encounter.",
+    name: "Windfury / Grace of Air", scope: "raid", singleProviderLabel: "Choose one totem",
+    sources: [classSource("Shaman", "Windfury or Grace of Air Totem")],
+    note: "Both totems reach the raid in range. Each Shaman can drop one Air totem, so running both takes two Shamans.",
   },
   { name: "Mana Spring Totem", scope: "party", sources: [classSource("Shaman", "Mana Spring Totem")], note: "Mana regeneration for the Shaman’s party within 30 yards." },
   { name: "Dark Inspiration", scope: "party", sources: [shadowSource("Dark Inspiration")], note: "Shadow Priest talent that grants Spirit to the caster’s party." },
   { name: "Blood Pact", scope: "party", sources: [classSource("Warlock", "Blood Pact")], note: "Party Stamina while the Warlock uses an Imp." },
   {
-    name: "Curse of Recklessness", scope: "debuff", sharedCurseSlot: true,
+    name: "Curse of Recklessness", scope: "debuff", singleProviderLabel: "Choose one curse",
     sources: [classSource("Warlock", "Curse of Recklessness")],
     note: "Lowers the target’s armor and prevents it from fleeing or reacting to Fear or Horror. One Curse per Warlock per target, so keeping Recklessness and Elements on the same boss takes two Warlocks.",
   },
   {
-    name: "Curse of the Elements", scope: "debuff", sharedCurseSlot: true,
+    name: "Curse of the Elements", scope: "debuff", singleProviderLabel: "Choose one curse",
     sources: [classSource("Warlock", "Curse of the Elements")],
     note: "Lowers the target’s magic resistances and increases damage taken from all magic schools. One Curse per Warlock per target; Banes use a separate slot.",
   },
   { name: "Healthstones", scope: "utility", sources: [classSource("Warlock", "Create Healthstone")] },
   { name: "Fear Ward", scope: "utility", sources: [classSource("Priest", "Fear Ward")], note: "Single-target fear protection. Baseline for all Priests in Forever." },
   {
-    name: "Tranquilizing Shot", scope: "utility", optionLabel: "Confirm learned",
+    name: "Tranquilizing Shot", scope: "utility",
     sources: [classSource("Hunter", "Tranquilizing Shot")],
-    note: "Encounter-specific Frenzy removal. Confirm a Hunter has learned the spell before relying on it.",
+    note: "Removes Frenzy on relevant encounters.",
   },
 ];
 
@@ -123,7 +118,7 @@ export const getForeverRaidBuffCoverage = (players: readonly ForeverRaidBuffPlay
 
     const sources = findSources(active, rule.sources);
     const available = sources.providers.length > 0;
-    const optionLabel = rule.sharedCurseSlot && sources.count === 1 ? "Choose one curse" : rule.optionLabel;
+    const optionLabel = sources.count === 1 ? rule.singleProviderLabel : undefined;
     const state = available ? optionLabel ? "partial" : "covered" : sources.potential.length ? "partial" : "missing";
     const label = available
       ? optionLabel ?? (rule.countBlessings ? `${Math.min(sources.count, 3)} per player` : "Available")
