@@ -69,11 +69,20 @@ export const matchRaidSurveyResponses = (
   }
 
   const eligibleRolesBySlug = new Map<string, RaidRole | null>();
+  const respondedSlugs = new Set<string>();
   const unmatched = new Map<string, UnmatchedRaidSurveyResponse>();
+  const recordResponse = (member: RosterIdentity, response: RaidInterestResponse) => {
+    respondedSlugs.add(member.slug);
+    if (response.interested) {
+      eligibleRolesBySlug.set(member.slug, response.mainRole ?? null);
+    } else {
+      eligibleRolesBySlug.delete(member.slug);
+    }
+  };
 
   // The sync retains submission order, so a later answer replaces an earlier one for the same main.
   for (const [index, response] of responses.entries()) {
-    const { matchKey, name, className, interested, mainRole } = response;
+    const { matchKey, name, className } = response;
     const key = normalizeRaidSurveyName(name);
     const classKey = normalizeRaidSurveyName(className);
     const responseKey = matchKey ?? `${key}:${classKey}`;
@@ -82,10 +91,8 @@ export const matchRaidSurveyResponses = (
       const linked = membersById.get(linkedId);
       if (!linked) {
         unmatched.set(responseKey, { ...response, reason: "linked-character-unavailable", candidates: [] });
-      } else if (interested) {
-        eligibleRolesBySlug.set(linked.slug, mainRole ?? null);
       } else {
-        eligibleRolesBySlug.delete(linked.slug);
+        recordResponse(linked, response);
       }
       continue;
     }
@@ -105,15 +112,14 @@ export const matchRaidSurveyResponses = (
       const nameMatches = [...new Set([...fullNameMatches, ...firstNameMatches])];
       const reason = matches.length > 1 ? "ambiguous-name" : nameMatches.length ? "class-mismatch" : "no-name-match";
       unmatched.set(responseKey, { ...response, reason, candidates: matches.length ? matches : nameMatches });
-    } else if (interested) {
-      eligibleRolesBySlug.set(matches[0].slug, mainRole ?? null);
     } else {
-      eligibleRolesBySlug.delete(matches[0].slug);
+      recordResponse(matches[0], response);
     }
   }
 
   return {
     eligibleRolesBySlug,
+    respondedSlugs,
     unmatchedResponses: [...unmatched.values()].sort((left, right) =>
       Number(right.interested) - Number(left.interested) || left.name.localeCompare(right.name),
     ),

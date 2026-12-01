@@ -61,7 +61,7 @@ import Layout from "../../layouts/Layout.astro";
             </div>
             <label class="field raid-player-search">
               <span>Search by name</span>
-              <input type="search" placeholder="Search raid opt-ins" data-player-search />
+              <input type="search" placeholder="Search guild characters" data-player-search />
             </label>
             <label class="field">
               <span>Browse by role</span>
@@ -124,7 +124,7 @@ import Layout from "../../layouts/Layout.astro";
 <script>
   import { getForeverRaidBuffCoverage, type ForeverRaidGroup } from "../../lib/foreverRaidBuffs";
   import {
-    matchRaidSurveyResponses, parseRaidRole, raidRoles,
+    matchRaidSurveyResponses, normalizeRaidSurveyName, parseRaidRole, raidRoles,
     type RaidInterestResponse, type RaidRole, type SurveyCharacterLinks, type UnmatchedRaidSurveyResponse,
   } from "../../lib/raidSurveyEligibility";
 
@@ -259,6 +259,13 @@ import Layout from "../../layouts/Layout.astro";
     [...new Set([assignedSpec, member.specialization, ...(classSpecs[member.className] ?? []), "Unknown"].filter(Boolean))];
   const getPreferredRaidRole = (member: RosterMember) =>
     eligibility?.eligibleRolesBySlug.get(member.slug) ?? parseRaidRole(member.role);
+  const isRaidOptIn = (slug: string) => eligibility?.eligibleRolesBySlug.has(slug) ?? false;
+  const getPoolQuery = () => normalizeRaidSurveyName(search?.value ?? "");
+  const matchesPoolSearch = (member: RosterMember, query: string) => Boolean(
+    eligibility && query && (isRaidOptIn(member.slug) ||
+      (member.level < levelCap && !eligibility.respondedSlugs.has(member.slug))) &&
+      normalizeRaidSurveyName(member.name).includes(query),
+  );
   const refreshSurveyMatches = () => {
     eligibility = surveyResponses ? matchRaidSurveyResponses(roster, surveyResponses, plan.surveyLinks) : null;
   };
@@ -317,7 +324,7 @@ import Layout from "../../layouts/Layout.astro";
     const member = getMember(slug);
     if (!target || !member || target.locked || source?.locked) return;
     const current = source?.assignments.find((assignment) => assignment.characterSlug === slug);
-    if (!current && !eligibility?.eligibleRolesBySlug.has(slug)) return;
+    if (!current && !isRaidOptIn(slug) && !matchesPoolSearch(member, getPoolQuery())) return;
     const targetCount = target.assignments.filter((assignment) => assignment.raidGroup === group && assignment.characterSlug !== slug).length;
     if (targetCount >= 5 || (!current && target.assignments.length >= 20)) return;
 
@@ -423,26 +430,35 @@ import Layout from "../../layouts/Layout.astro";
     if (!poolList) return;
     poolList.replaceChildren();
     const assigned = new Set(plan.teams.flatMap((team) => team.assignments.map((assignment) => assignment.characterSlug)));
-    const query = search?.value.trim().toLocaleLowerCase() ?? "";
+    const query = getPoolQuery();
     const selectedRole = roleFilter?.value ?? "all";
     const isSearching = query.length > 0;
     if (search) search.disabled = !eligibility;
     if (roleFilter) roleFilter.disabled = !eligibility || isSearching;
     const visible = roster.filter((member) => {
-      if (!eligibility?.eligibleRolesBySlug.has(member.slug) || assigned.has(member.slug)) return false;
-      if (isSearching) return member.name.toLocaleLowerCase().includes(query);
-      return selectedRole === "all" || getPreferredRaidRole(member) === selectedRole;
+      if (assigned.has(member.slug)) return false;
+      if (isSearching) return matchesPoolSearch(member, query);
+      return isRaidOptIn(member.slug) && (selectedRole === "all" || getPreferredRaidRole(member) === selectedRole);
     });
     if (!visible.some((member) => member.slug === selectedPoolSlug)) selectedPoolSlug = "";
     const sourceLabel = surveySource === "live" ? "Live survey" : "Synced survey";
     setText("[data-visible-pool-count]", eligibility ? `${visible.length} ${isSearching ? "matching" : "available"} · ${sourceLabel}` : "Survey unavailable");
 
-    for (const member of visible) {
+    const optIns = visible.filter((member) => isRaidOptIn(member.slug));
+    const otherResults = visible.filter((member) => !isRaidOptIn(member.slug));
+    for (const member of [...optIns, ...otherResults]) {
+      if (member === otherResults[0]) {
+        const heading = document.createElement("div");
+        heading.className = "raid-frame-pool-search-heading";
+        heading.textContent = "Below level 60 · No matched survey response";
+        poolList.append(heading);
+      }
       const card = document.createElement("button");
       const name = document.createElement("strong");
       const role = getPreferredRaidRole(member);
       const roleLabel = role ?? "Role unknown";
-      const description = `${member.name} · Level ${member.level} ${member.className} · ${roleLabel}`;
+      const surveyLabel = isRaidOptIn(member.slug) ? "" : " · No matched survey response";
+      const description = `${member.name} · Level ${member.level} ${member.className} · ${roleLabel}${surveyLabel}`;
       card.type = "button";
       card.className = "raid-frame-pool-row";
       card.draggable = true;
@@ -487,7 +503,7 @@ import Layout from "../../layouts/Layout.astro";
     if (poolEmpty) {
       poolEmpty.hidden = visible.length > 0;
       poolEmpty.textContent = !eligibility ? "Raid survey responses could not load. Use Reload to try again."
-        : isSearching ? "No unassigned raid opt-ins match that name."
+        : isSearching ? "No unassigned opt-ins or below-60 characters without a matched response fit that search."
         : selectedRole !== "all" ? "No unassigned raid opt-ins match this role."
         : "No unassigned survey respondents have opted in to raid.";
     }
