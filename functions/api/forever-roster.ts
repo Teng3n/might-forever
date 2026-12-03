@@ -4,10 +4,11 @@ import {
   type ForeverApiEnv,
   type ForeverRosterPayload,
 } from "../_shared/forever-api";
+import { readRosterEquippedLevels, type D1Database } from "../_shared/character-history";
 
 interface PagesContext {
   request: Request;
-  env: ForeverApiEnv;
+  env: ForeverApiEnv & { HISTORY_DB?: D1Database };
   waitUntil?: (promise: Promise<unknown>) => void;
 }
 
@@ -18,7 +19,7 @@ interface CacheStorageWithDefault extends CacheStorage {
 const FRESH_CACHE_SECONDS = 30 * 60;
 const STALE_CACHE_SECONDS = 24 * 60 * 60;
 const BROWSER_CACHE_SECONDS = 5 * 60;
-const CACHE_VERSION = "v3";
+const CACHE_VERSION = "v4";
 
 const responseHeaders = {
   "Content-Type": "application/json; charset=utf-8",
@@ -91,6 +92,18 @@ export const onRequest = async ({ request, env, waitUntil }: PagesContext) => {
 
   try {
     const payload = await getForeverRoster(env);
+    if (env.HISTORY_DB) {
+      const missingLevels = payload.members.filter((member) => member.level >= 60 && member.equippedItemLevel === null);
+      if (missingLevels.length) {
+        const known = await readRosterEquippedLevels(env.HISTORY_DB, missingLevels.map((member) => member.id))
+          .catch(() => new Map<number, number>());
+        for (const member of missingLevels) member.equippedItemLevel = known.get(member.id) ?? null;
+        const levels = payload.members.flatMap((member) => member.level >= 60 && member.equippedItemLevel !== null ? [member.equippedItemLevel] : []);
+        payload.summary.levelCapProfileCount = levels.length;
+        payload.summary.averageItemLevel = levels.length
+          ? Math.round(levels.reduce((total, level) => total + level, 0) * 10 / levels.length) / 10 : null;
+      }
+    }
 
     if (cache) {
       const cacheWrite = Promise.all([

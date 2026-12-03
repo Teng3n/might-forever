@@ -1,4 +1,5 @@
 import type { ForeverCharacterItem, ForeverCharacterPayload } from "./forever-api";
+import { estimateEquippedItemLevel, readReportedItemLevel } from "./forever-item-levels";
 
 interface D1ResultMeta {
   last_row_id?: number;
@@ -28,6 +29,7 @@ export interface CharacterHistoryPayload {
   baselineAt: string | null;
   latestSnapshotAt: string | null;
   snapshotCount: number;
+  lastReportedAverageItemLevel?: { value: number; capturedAt: string };
   snapshots: Array<{
     capturedAt: string;
     equippedItemLevel: number | null;
@@ -67,7 +69,7 @@ interface EventRow {
   occurred_at: string;
 }
 
-type SnapshotItem = Pick<ForeverCharacterItem, "id" | "slot" | "name" | "itemLevel" | "quality">;
+type SnapshotItem = Pick<ForeverCharacterItem, "id" | "slot" | "name" | "itemLevel" | "quality"> & { inventoryType?: string | null };
 
 export interface CharacterSnapshotInput {
   syncedAt: string;
@@ -135,7 +137,7 @@ const prepareFirstSeenItems = (
 };
 
 const readHistory = async (db: D1Database, characterId: number): Promise<CharacterHistoryPayload> => {
-  const [summary, snapshotResult, eventResult] = await Promise.all([
+  const [summary, snapshotResult, eventResult, lastAverage] = await Promise.all([
     db
       .prepare(
         `SELECT
@@ -179,6 +181,9 @@ const readHistory = async (db: D1Database, characterId: number): Promise<Charact
       )
       .bind(characterId)
       .all<EventRow>(),
+    db.prepare(`SELECT average_item_level, captured_at FROM character_snapshots
+      WHERE character_id = ? AND average_item_level > 0 ORDER BY captured_at DESC, id DESC LIMIT 1`)
+      .bind(characterId).first<{ average_item_level: number; captured_at: string }>(),
   ]);
 
   return {
@@ -186,6 +191,7 @@ const readHistory = async (db: D1Database, characterId: number): Promise<Charact
     baselineAt: summary?.baseline_at ?? null,
     latestSnapshotAt: summary?.latest_snapshot_at ?? null,
     snapshotCount: Number(summary?.snapshot_count ?? 0),
+    lastReportedAverageItemLevel: lastAverage ? { value: lastAverage.average_item_level, capturedAt: lastAverage.captured_at } : undefined,
     snapshots: (snapshotResult.results ?? []).map((snapshot) => ({
       capturedAt: snapshot.captured_at,
       equippedItemLevel: snapshot.equipped_item_level,
@@ -249,6 +255,28 @@ export const captureCharacterSnapshot = async (
 export const recordCharacterSnapshot = async (db: D1Database, payload: ForeverCharacterPayload): Promise<CharacterHistoryPayload> => {
   await captureCharacterSnapshot(db, payload);
   return readHistory(db, payload.character.id);
+};
+
+export const readRosterEquippedLevels = async (db: D1Database, characterIds: readonly number[]) => {
+  const result = await db.prepare(`
+    SELECT character_id, gear_json, equipped_item_level FROM character_snapshots WHERE id IN (
+      SELECT (SELECT id FROM character_snapshots WHERE character_id = roster.value ORDER BY captured_at DESC, id DESC LIMIT 1)
+      FROM json_each(?) AS roster
+    )`).bind(JSON.stringify(characterIds)).all<{ character_id: number; gear_json: string; equipped_item_level: number | null }>();
+  const levels = new Map<number, number>();
+  for (const { character_id: id, gear_json: gearJson, equipped_item_level: equipped } of result.results ?? []) {
+    let level = readReportedItemLevel(equipped);
+    if (level === null) {
+      try {
+        const items = JSON.parse(gearJson) as SnapshotItem[];
+        if (Array.isArray(items)) level = estimateEquippedItemLevel(items);
+      } catch {
+        continue;
+      }
+    }
+    if (level !== null) levels.set(id, level);
+  }
+  return levels;
 };
 
 export const readRecentGuildGearEvents = async (db: D1Database, characterIds: readonly number[], limit = 20) => {

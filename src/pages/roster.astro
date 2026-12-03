@@ -38,9 +38,9 @@ const officialGuildUrl = "https://worldofwarcraft.blizzard.com/en-us/forever/us/
       <small>At the current cap</small>
     </article>
     <article class="stat-card">
-      <span>Average item level</span>
+      <span>Average equipped iLvl</span>
       <strong data-roster-stat="average-item-level">—</strong>
-      <small>Level 60 characters only</small>
+      <small data-roster-ilvl-coverage>Level 60 characters only</small>
     </article>
   </section>
 
@@ -417,7 +417,7 @@ const officialGuildUrl = "https://worldofwarcraft.blizzard.com/en-us/forever/us/
     let failureMessage = "Unable to load the live guild roster.";
 
     try {
-      const response = await fetch("/api/forever-roster?v=3", {
+      const response = await fetch("/api/forever-roster?v=4", {
         headers: { Accept: "application/json" },
         cache: "no-store",
       });
@@ -443,6 +443,7 @@ const officialGuildUrl = "https://worldofwarcraft.blizzard.com/en-us/forever/us/
         '[data-roster-stat="average-item-level"]',
         payload.summary.averageItemLevel === null ? "—" : payload.summary.averageItemLevel.toFixed(1),
       );
+      setText("[data-roster-ilvl-coverage]", `${payload.summary.levelCapProfileCount} of ${payload.summary.levelCapCount} level 60s with tracked gear`);
       if (syncStatus) syncStatus.textContent = formatSyncTime(payload.syncedAt);
 
       const classes = [...new Set(members.map((member) => member.className))].sort((a, b) => a.localeCompare(b));

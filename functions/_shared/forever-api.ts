@@ -1,3 +1,5 @@
+import { estimateEquippedItemLevel, readReportedItemLevel, resolveForeverItemLevel } from "./forever-item-levels";
+
 export interface ForeverApiEnv {
   BLIZZARD_CLIENT_ID?: string;
   BLIZZARD_CLIENT_SECRET?: string;
@@ -129,6 +131,7 @@ export interface ForeverCharacterPayload {
     achievementPoints: number;
     equippedItemLevel: number | null;
     averageItemLevel: number | null;
+    equippedItemLevelSource?: "blizzard" | "equipment";
     lastLoginAt: string | null;
     profileUrl: string;
     armoryUrl: string;
@@ -996,8 +999,8 @@ export const getForeverRoster = async (env: ForeverApiEnv): Promise<ForeverRoste
       const specialization = getActiveSpecialization(specializationData);
       return {
         member,
-        equippedItemLevel: cleanNumber(profile.equipped_item_level),
-        averageItemLevel: cleanNumber(profile.average_item_level),
+        equippedItemLevel: readReportedItemLevel(profile.equipped_item_level),
+        averageItemLevel: readReportedItemLevel(profile.average_item_level),
         specialization,
         role: getRole(member.className, specialization),
       };
@@ -1211,11 +1214,18 @@ export const getForeverActivityRoster = async (env: ForeverApiEnv) => {
       const id = getReferenceId(item.item);
       const slot = getTypeName(item.slot);
       const name = cleanString(item.name);
-      return id !== null && slot && name ? [{ id, slot, name, itemLevel: getNestedNumber(item, "level"), quality: getTypeName(item.quality) || "UNKNOWN" }] : [];
+      return id !== null && slot && name ? [{
+        id, slot, name, inventoryType: getTypeName(item.inventory_type),
+        itemLevel: resolveForeverItemLevel(id, getNestedNumber(item, "level")), quality: getTypeName(item.quality) || "UNKNOWN",
+      }] : [];
     }) : null;
     const snapshot = profileData && cleanNumber(profileData.id) === member.id && items ? {
       syncedAt: new Date().toISOString(),
-      character: { ...member, equippedItemLevel: cleanNumber(profileData.equipped_item_level), averageItemLevel: cleanNumber(profileData.average_item_level) },
+      character: {
+        ...member,
+        equippedItemLevel: readReportedItemLevel(profileData.equipped_item_level) ?? estimateEquippedItemLevel(items),
+        averageItemLevel: readReportedItemLevel(profileData.average_item_level),
+      },
       equipment: items,
     } : null;
     const events: ForeverGuildActivityEvent[] | null = achievements.status === "fulfilled"
@@ -1370,7 +1380,7 @@ export const getForeverCharacter = async (env: ForeverApiEnv, requestedSlug: str
         slotLabel: getReferenceName(value.slot, locale) || slot,
         inventoryType: getTypeName(value.inventory_type) || null,
         name,
-        itemLevel: getNestedNumber(value, "level"),
+        itemLevel: resolveForeverItemLevel(itemId, getNestedNumber(value, "level")),
         quality: getTypeName(value.quality) || "UNKNOWN",
         qualityLabel: getReferenceName(value.quality, locale) || "Unknown",
         iconUrl: null,
@@ -1516,6 +1526,8 @@ export const getForeverCharacter = async (env: ForeverApiEnv, requestedSlug: str
     return value === null || value === 0 ? [] : [{ key, label, value, format }];
   });
   const talentBuilds = parseTalentBuilds(specializationData, locale);
+  const reportedEquippedItemLevel = readReportedItemLevel(profileData.equipped_item_level);
+  const equippedItemLevel = reportedEquippedItemLevel ?? estimateEquippedItemLevel(equipment);
 
   return {
     ok: true,
@@ -1534,8 +1546,9 @@ export const getForeverCharacter = async (env: ForeverApiEnv, requestedSlug: str
       specialization,
       role: manualSpecialization?.role ?? getRole(className, specialization),
       achievementPoints: cleanNumber(profileData.achievement_points) ?? 0,
-      equippedItemLevel: cleanNumber(profileData.equipped_item_level),
-      averageItemLevel: cleanNumber(profileData.average_item_level),
+      equippedItemLevel,
+      averageItemLevel: readReportedItemLevel(profileData.average_item_level),
+      equippedItemLevelSource: reportedEquippedItemLevel !== null ? "blizzard" : equippedItemLevel !== null ? "equipment" : undefined,
       lastLoginAt: lastLoginDate && !Number.isNaN(lastLoginDate.getTime()) ? lastLoginDate.toISOString() : null,
       profileUrl: `/roster/profile/${encodeURIComponent(slug)}`,
       armoryUrl: `${armoryBase}/character/${encodeURIComponent(slug)}/`,

@@ -19,7 +19,7 @@ import PageHeader from "../components/PageHeader.astro";
       <div class="overview-stat-grid" aria-live="polite">
         <div><span>Members</span><strong data-overview-members>—</strong></div>
         <div><span>Level 60</span><strong data-overview-level-cap>—</strong></div>
-        <div><span>Average iLvl</span><strong data-overview-item-level>—</strong></div>
+        <div><span>Level 60 avg. equipped iLvl</span><strong data-overview-item-level>—</strong></div>
       </div>
       <p class="overview-sync-note" data-overview-sync>Connecting to Blizzard…</p>
     </article>
@@ -77,7 +77,7 @@ import PageHeader from "../components/PageHeader.astro";
   };
 
   const loadRoster = async () => {
-    const response = await fetch("/api/forever-roster", { headers: { Accept: "application/json" } });
+    const response = await fetch("/api/forever-roster?v=4", { headers: { Accept: "application/json" } });
     const payload = (await response.json()) as RosterPayload;
     if (!response.ok || payload.ok !== true) throw new Error("Roster unavailable");
 
