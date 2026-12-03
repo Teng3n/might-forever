@@ -19,10 +19,26 @@ export type RaidInterestResponse = {
 
 export type SurveyCharacterLinks = Record<string, number>;
 
+export type RaidSurveyGuest = { matchKey: string; name: string; className: string };
+
+const surveyMatchKeyPattern = /^[a-f0-9]{64}$/;
+
+export const surveyGuestSlug = (matchKey: string) => `survey-${matchKey}`;
+
+export const parseRaidSurveyGuest = (value: unknown): RaidSurveyGuest | null => {
+  if (!value || typeof value !== "object") return null;
+  const { matchKey, name, className } = value as Record<string, unknown>;
+  if (typeof matchKey !== "string" || !surveyMatchKeyPattern.test(matchKey) ||
+    typeof name !== "string" || typeof className !== "string") return null;
+  const nameKey = normalizeRaidSurveyName(name);
+  if (!nameKey || nameKey === "unknownplayer") return null;
+  return { matchKey, name: name.trim().slice(0, 80), className: className.trim().slice(0, 32) || "Unknown" };
+};
+
 export const parseSurveyCharacterLinks = (value: unknown): SurveyCharacterLinks | null => {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const entries = Object.entries(value);
-  if (entries.some(([key, id]) => !/^[a-f0-9]{64}$/.test(key) || !Number.isSafeInteger(id) || id <= 0)) return null;
+  if (entries.some(([key, id]) => !surveyMatchKeyPattern.test(key) || !Number.isSafeInteger(id) || id <= 0)) return null;
   return Object.fromEntries(entries);
 };
 
@@ -73,9 +89,11 @@ export const matchRaidSurveyResponses = (
 
   const eligibleRolesBySlug = new Map<string, RaidRole | null>();
   const responsesBySlug = new Map<string, RaidInterestResponse>();
+  const matchedSlugsByKey = new Map<string, string>();
   const unmatched = new Map<string, UnmatchedRaidSurveyResponse>();
   const recordResponse = (member: RosterIdentity, response: RaidInterestResponse) => {
     responsesBySlug.set(member.slug, response);
+    if (response.matchKey) matchedSlugsByKey.set(response.matchKey, member.slug);
     if (response.interested) {
       eligibleRolesBySlug.set(member.slug, response.mainRole ?? null);
     } else {
@@ -123,6 +141,7 @@ export const matchRaidSurveyResponses = (
   return {
     eligibleRolesBySlug,
     responsesBySlug,
+    matchedSlugsByKey,
     unmatchedResponses: [...unmatched.values()].sort((left, right) =>
       Number(right.interested) - Number(left.interested) || left.name.localeCompare(right.name),
     ),

@@ -6,7 +6,10 @@ import {
   type OfficerAuthEnv,
 } from "../_shared/officer-auth";
 import type { D1Database } from "../_shared/character-history";
-import { parseSurveyCharacterLinks, type SurveyCharacterLinks } from "../../src/lib/raidSurveyEligibility";
+import {
+  parseRaidSurveyGuest, parseSurveyCharacterLinks, surveyGuestSlug,
+  type RaidSurveyGuest, type SurveyCharacterLinks,
+} from "../../src/lib/raidSurveyEligibility";
 
 interface RaidPlannerEnv extends OfficerAuthEnv {
   HISTORY_DB?: D1Database;
@@ -23,6 +26,7 @@ type RaidGroup = 1 | 2 | 3 | 4;
 
 interface RaidAssignment {
   characterSlug: string;
+  surveyGuest?: RaidSurveyGuest;
   assignedRole: RaidRole;
   assignedSpec: string;
   offspecTank: boolean;
@@ -68,6 +72,7 @@ const parseAssignment = (value: unknown): RaidAssignment | null => {
 
   const row = value as Record<string, unknown>;
   const characterSlug = typeof row.characterSlug === "string" ? row.characterSlug.trim().toLowerCase() : "";
+  const surveyGuest = parseRaidSurveyGuest(row.surveyGuest);
   const assignedRole = row.assignedRole as RaidRole;
   const assignedSpec = typeof row.assignedSpec === "string" ? row.assignedSpec.trim().slice(0, 64) : "";
   const subgroup = row.subgroup as Subgroup;
@@ -80,6 +85,7 @@ const parseAssignment = (value: unknown): RaidAssignment | null => {
 
   if (
     !slugPattern.test(characterSlug) ||
+    (Object.hasOwn(row, "surveyGuest") && (!surveyGuest || characterSlug !== surveyGuestSlug(surveyGuest.matchKey))) ||
     !allowedRoles.has(assignedRole) ||
     !assignedSpec ||
     !allowedSubgroups.has(subgroup)
@@ -89,6 +95,7 @@ const parseAssignment = (value: unknown): RaidAssignment | null => {
 
   return {
     characterSlug,
+    ...(surveyGuest ? { surveyGuest } : {}),
     assignedRole,
     assignedSpec,
     offspecTank: row.offspecTank === true,
