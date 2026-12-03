@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-02T16:26:50.104Z",
-  "responseCount": 49,
-  "lastResponseAt": "12/1/2026 20:25:58",
-  "supportVolunteerCount": 28,
-  "commentsCount": 32,
+  "generatedAt": "2026-12-03T18:24:33.810Z",
+  "responseCount": 50,
+  "lastResponseAt": "12/2/2026 21:29:57",
+  "supportVolunteerCount": 29,
+  "commentsCount": 33,
   "source": {
     "spreadsheetId": "1j3cOyXOr86n-Ajq9ZyBFq35i5CCjR66S1akaO14JDRI",
     "tabName": "Form Responses 1",
@@ -19,7 +19,7 @@
         },
         {
           "label": "Sometimes available",
-          "count": 6
+          "count": 7
         },
         {
           "label": "Unavailable",
@@ -36,7 +36,7 @@
         },
         {
           "label": "Sometimes available",
-          "count": 9
+          "count": 10
         },
         {
           "label": "Unavailable",
@@ -53,7 +53,7 @@
         },
         {
           "label": "Sometimes available",
-          "count": 8
+          "count": 9
         },
         {
           "label": "Unavailable",
@@ -70,7 +70,7 @@
         },
         {
           "label": "Sometimes available",
-          "count": 8
+          "count": 9
         },
         {
           "label": "Unavailable",
@@ -83,7 +83,7 @@
       "answers": [
         {
           "label": "Available",
-          "count": 23
+          "count": 24
         },
         {
           "label": "Sometimes available",
@@ -100,7 +100,7 @@
       "answers": [
         {
           "label": "Available",
-          "count": 26
+          "count": 27
         },
         {
           "label": "Sometimes available",
@@ -121,7 +121,7 @@
         },
         {
           "label": "Sometimes available",
-          "count": 7
+          "count": 8
         }
       ]
     }
@@ -133,7 +133,7 @@
       "answers": [
         {
           "label": "Yes - regularly",
-          "count": 45
+          "count": 46
         },
         {
           "label": "Yes - occasionally or as a fill-in",
@@ -179,7 +179,7 @@
         },
         {
           "label": "Warrior",
-          "count": 3
+          "count": 4
         },
         {
           "label": "Warlock",
@@ -193,7 +193,7 @@
       "answers": [
         {
           "label": "Yes",
-          "count": 32
+          "count": 33
         },
         {
           "label": "No, but I expect to be level 60 before raids release",
@@ -223,7 +223,7 @@
         },
         {
           "label": "Tank",
-          "count": 4
+          "count": 5
         }
       ]
     },
@@ -251,7 +251,7 @@
         },
         {
           "label": "Prefer to stay in my main role",
-          "count": 13
+          "count": 14
         },
         {
           "label": "Flexible - willing to switch occasionally",
@@ -269,15 +269,15 @@
       "answers": [
         {
           "label": "8 PM",
-          "count": 43
+          "count": 44
+        },
+        {
+          "label": "7 PM",
+          "count": 37
         },
         {
           "label": "9 PM",
           "count": 37
-        },
-        {
-          "label": "7 PM",
-          "count": 36
         },
         {
           "label": "10 PM",
@@ -295,23 +295,23 @@
       "answers": [
         {
           "label": "Raid preparation / coordination",
-          "count": 21
+          "count": 22
         },
         {
           "label": "Loot council",
-          "count": 12
+          "count": 13
         },
         {
           "label": "Assistant raid leadership",
-          "count": 10
+          "count": 11
         },
         {
           "label": "Recruitment / roster management",
-          "count": 8
+          "count": 9
         },
         {
           "label": "Raid leadership",
-          "count": 5
+          "count": 6
         }
       ]
     }
