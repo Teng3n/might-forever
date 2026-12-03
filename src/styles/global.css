@@ -6750,7 +6750,7 @@ a.overview-activity-row:hover strong,
   gap: 6px;
 }
 
-.raid-survey-guest-add {
+.raid-survey-add {
   margin-bottom: 6px;
 }
 
@@ -7012,11 +7012,6 @@ a.overview-activity-row:hover strong,
   font-size: 0.75rem;
   font-weight: 900;
   text-align: center;
-}
-
-.raid-frame-slot-guest {
-  color: var(--muted);
-  font-size: 0.62rem;
 }
 
 .raid-frame-slot-role {

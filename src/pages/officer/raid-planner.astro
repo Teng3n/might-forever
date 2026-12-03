@@ -23,7 +23,7 @@ import Layout from "../../layouts/Layout.astro";
         <article class="stat-card">
           <span>Raid opt-ins</span>
           <strong data-raid-opt-in-count>—</strong>
-          <small>Guild members and survey guests</small>
+          <small>From the raid survey</small>
         </article>
         <article class="stat-card">
           <span>Assigned</span>
@@ -62,7 +62,7 @@ import Layout from "../../layouts/Layout.astro";
             </div>
             <label class="field raid-player-search">
               <span>Search by name</span>
-              <input type="search" placeholder="Search guild characters or survey guests" data-player-search />
+              <input type="search" placeholder="Character name" data-player-search />
             </label>
             <label class="field">
               <span>Browse by role</span>
@@ -555,7 +555,8 @@ import Layout from "../../layouts/Layout.astro";
         if (guest && !eligibleGuests.has(slug)) pool.push(createGuestMember(guest));
       }
     }
-    const matches = isSearching ? pool.filter((member) => matchesRosterName(member, query)) : pool;
+    const matches = (isSearching ? pool.filter((member) => matchesRosterName(member, query)) : pool)
+      .sort((left, right) => left.name.localeCompare(right.name));
     const visible = matches.filter((member) => {
       if (assigned.has(member.slug)) return false;
       if (isSearching) return canAddSearchResult(member);
@@ -576,17 +577,15 @@ import Layout from "../../layouts/Layout.astro";
       poolList.append(heading);
     };
 
-    const optIns = visible.filter((member) => !member.surveyGuest && isRaidOptIn(member.slug));
-    const guests = visible.filter((member) => member.surveyGuest);
+    const optIns = visible.filter((member) => isRaidOptIn(member.slug));
     const otherResults = visible.filter((member) => !isRaidOptIn(member.slug));
-    for (const member of [...optIns, ...guests, ...otherResults]) {
-      if (member === guests[0]) addHeading("Survey guests");
+    for (const member of [...optIns, ...otherResults]) {
       if (member === otherResults[0]) addHeading("No matched survey response");
       const card = document.createElement("button");
       const name = document.createElement("strong");
       const role = getPreferredRaidRole(member);
       const roleLabel = role ?? "Role unknown";
-      const surveyLabel = member.surveyGuest ? " · Survey guest" : isRaidOptIn(member.slug) ? "" : " · No matched survey response";
+      const surveyLabel = isRaidOptIn(member.slug) ? "" : " · No matched survey response";
       const levelLabel = member.level === null ? "" : `Level ${member.level} `;
       const description = `${member.name} · ${levelLabel}${member.className} · ${roleLabel}${surveyLabel}`;
       card.type = "button";
@@ -639,14 +638,14 @@ import Layout from "../../layouts/Layout.astro";
       row.className = "raid-frame-pool-unavailable";
       row.style.setProperty("--class-color", classColors[member.className] ?? "#7c8cff");
       name.textContent = member.name;
-      name.title = member.surveyGuest ? `${member.name} · Survey guest` : `${member.name} · Level ${member.level} ${member.className}`;
+      name.title = `${member.name} · ${member.level === null ? "" : `Level ${member.level} `}${member.className}`;
       reason.textContent = team ? `Assigned to ${team}` : !eligibility ? "Survey unavailable" : "No confirmed raid opt-in";
       row.append(name, reason);
       poolList.append(row);
     }
     if (poolEmpty) {
       poolEmpty.hidden = visible.length > 0 || unavailable.length > 0;
-      poolEmpty.textContent = isSearching ? "No guild characters or survey guests match that name."
+      poolEmpty.textContent = isSearching ? "No characters match that name."
         : !eligibility ? "Raid survey responses could not load. Use Reload to try again."
         : selectedRole !== "all" ? "No unassigned raid opt-ins match this role."
         : "No unassigned survey respondents have opted in to raid.";
@@ -659,7 +658,7 @@ import Layout from "../../layouts/Layout.astro";
       const member = roster.find((member) => member.id === characterId);
       if (!member) return;
       if (getAssignment(surveyGuestSlug(key)) && getAssignment(member.slug)) {
-        setText("[data-survey-link-status]", "The guild character already has a raid slot. Remove that slot before replacing the guest.");
+        setText("[data-survey-link-status]", "The guild character already has a raid slot. Remove that slot before linking this response.");
         return;
       }
     }
@@ -755,10 +754,10 @@ import Layout from "../../layouts/Layout.astro";
         if (assignedTeam) {
           const note = document.createElement("p");
           note.className = "raid-player-pool-empty";
-          note.textContent = `Planned as guest · ${assignedTeam.name}`;
+          note.textContent = `Assigned to ${assignedTeam.name}`;
           action.append(note);
         } else if (eligibleGuests.has(slug)) {
-          const add = createButton("Add as guest", "filter-button is-subtle raid-survey-guest-add", () => addToFirstOpenSlot(slug));
+          const add = createButton("Add to raid", "filter-button is-subtle raid-survey-add", () => addToFirstOpenSlot(slug));
           add.disabled = saving || !activeTeam || activeTeam.locked || !firstOpenGroup(activeTeam);
           if (activeTeam) add.title = `Add to ${activeTeam.name}`;
           action.append(add);
@@ -840,11 +839,6 @@ import Layout from "../../layouts/Layout.astro";
     }
     level.className = "raid-frame-slot-level";
     level.textContent = member?.level == null ? "—" : String(member.level);
-    if (member?.surveyGuest) {
-      level.classList.add("raid-frame-slot-guest");
-      level.textContent = "Guest";
-      level.title = "Survey guest · Level unknown";
-    }
     role.className = `raid-frame-slot-role is-${assignment.assignedRole.toLocaleLowerCase().replaceAll(" ", "-")}`;
     role.textContent = roleAbbreviations[assignment.assignedRole];
     role.title = assignment.assignedRole;
@@ -968,12 +962,10 @@ import Layout from "../../layouts/Layout.astro";
       inspector.append(note);
       return;
     }
-    if (member.surveyGuest) {
+    if (member.surveyGuest && getGuestGuildSlug(member.surveyGuest)) {
       const note = document.createElement("p");
       note.className = "info-note";
-      note.textContent = getGuestGuildSlug(member.surveyGuest)
-        ? "The matching guild character already has a raid slot. Remove a slot to resolve the duplicate."
-        : "Survey guest · Level and gear unavailable until a guild roster match";
+      note.textContent = "The matching guild character already has a raid slot. Remove a slot to resolve the duplicate.";
       inspector.append(note);
     }
 
@@ -1178,7 +1170,6 @@ import Layout from "../../layouts/Layout.astro";
         const name = document.createElement("th");
         name.scope = "row";
         name.textContent = member?.name ?? assignment.characterSlug;
-        if (member?.surveyGuest) name.title = "Survey guest";
         const group = document.createElement("td");
         group.textContent = `G${assignment.raidGroup} · ${assignment.assignedRole}`;
         row.append(name, group);
