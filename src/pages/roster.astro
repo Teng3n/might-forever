@@ -417,7 +417,7 @@ const officialGuildUrl = "https://worldofwarcraft.blizzard.com/en-us/forever/us/
     let failureMessage = "Unable to load the live guild roster.";
 
     try {
-      const response = await fetch("/api/forever-roster?v=4", {
+      const response = await fetch("/api/forever-roster?v=5", {
         headers: { Accept: "application/json" },
         cache: "no-store",
       });

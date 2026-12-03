@@ -1,5 +1,5 @@
 import type { ForeverCharacterItem, ForeverCharacterPayload } from "./forever-api";
-import { estimateEquippedItemLevel, readReportedItemLevel } from "./forever-item-levels";
+import { estimateEquippedItemLevel, readReportedItemLevel, resolveForeverItemLevel } from "./forever-item-levels";
 
 interface D1ResultMeta {
   last_row_id?: number;
@@ -265,15 +265,18 @@ export const readRosterEquippedLevels = async (db: D1Database, characterIds: rea
     )`).bind(JSON.stringify(characterIds)).all<{ character_id: number; gear_json: string; equipped_item_level: number | null }>();
   const levels = new Map<number, number>();
   for (const { character_id: id, gear_json: gearJson, equipped_item_level: equipped } of result.results ?? []) {
-    let level = readReportedItemLevel(equipped);
-    if (level === null) {
-      try {
-        const items = JSON.parse(gearJson) as SnapshotItem[];
-        if (Array.isArray(items)) level = estimateEquippedItemLevel(items);
-      } catch {
-        continue;
-      }
+    let estimate: number | null = null;
+    try {
+      const items = JSON.parse(gearJson) as SnapshotItem[];
+      if (Array.isArray(items)) estimate = estimateEquippedItemLevel(items.map((item) => ({
+        ...item,
+        // Earlier snapshots can include Classic estimates superseded by the Forever hotfix catalog.
+        itemLevel: resolveForeverItemLevel(item.id, null) ?? item.itemLevel,
+      })));
+    } catch {
+      // A snapshot with an unreadable gear list can still have a valid summary.
     }
+    const level = estimate ?? readReportedItemLevel(equipped);
     if (level !== null) levels.set(id, level);
   }
   return levels;

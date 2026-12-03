@@ -928,7 +928,7 @@ const profileTabs = [
     const levelSource = document.querySelector<HTMLElement>("[data-character-ilvl-source]");
     if (levelSource && payload.character.equippedItemLevelSource === "equipment") {
       levelSource.textContent = "Gear estimate";
-      levelSource.title = "Calculated from equipped gear using the Forever client catalog and Classic estimates for hidden items.";
+      levelSource.title = "Calculated from equipped gear using Forever client and hotfix data, with Classic estimates when needed.";
       levelSource.hidden = false;
     }
     const lastAverage = payload.history.lastReportedAverageItemLevel;
@@ -990,7 +990,7 @@ const profileTabs = [
     }
 
     try {
-      const response = await fetch(`/api/forever-character/${encodeURIComponent(slug)}?v=6`, {
+      const response = await fetch(`/api/forever-character/${encodeURIComponent(slug)}?v=7`, {
         headers: { Accept: "application/json" },
       });
       const payload = (await response.json()) as CharacterPayload | { ok?: false; message?: string };

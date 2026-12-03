@@ -3,6 +3,7 @@ param([Parameter(Mandatory)][string]$Tables)
 $ErrorActionPreference = 'Stop'
 $dataDirectory = Join-Path $PSScriptRoot '../src/data'
 $build = '1.60.1.71139'
+$hotfixSource = 'https://raw.githubusercontent.com/wowsims/gamedata/462b08c87ac5b4cf0012041b866d600cc012dd51/items/items.txt'
 
 function Read-GameTable([string]$Name) {
     Import-Csv -LiteralPath (Join-Path $Tables "$Name.csv")
@@ -23,6 +24,16 @@ foreach ($row in (Read-GameTable 'ItemSparse')) {
         if ([int]$row.InventoryType -eq 17) { [void]$twoHand.Add([int]$row.ID) }
     }
 }
+# The live hotfix export includes observed gear omitted from the base ItemSparse table.
+$hotfixItems = Get-Content -LiteralPath (Join-Path $Tables 'wowsims-items.txt') -Raw
+foreach ($item in [regex]::Matches($hotfixItems, '(?m)^(\d+) [^\r\n]+\r?\nitem +([^\r\n]+)\r?\nlevel +ilvl (\d+)\b')) {
+    $id = $item.Groups[1].Value
+    $level = [int]$item.Groups[3].Value
+    if ($level -gt 0) {
+        $levels[$id] = $level
+        if ($item.Groups[2].Value -match ', two-hand$') { [void]$twoHand.Add([int]$id) }
+    }
+}
 $fallback = [ordered]@{}
 $kb = Get-Content -LiteralPath (Join-Path $Tables 'kb-items.json') -Raw | ConvertFrom-Json
 foreach ($row in $kb) {
@@ -34,7 +45,7 @@ foreach ($row in $kb) {
 }
 Save-Data 'foreverItemLevels.json' ([ordered]@{
     build = $build
-    sources = @("https://wago.tools/db2/ItemSparse/csv?build=$build", 'https://gblaku.github.io/wow-forever-kb/api/items.json')
+    sources = @("https://wago.tools/db2/ItemSparse/csv?build=$build", $hotfixSource, 'https://gblaku.github.io/wow-forever-kb/api/items.json')
     levels = $levels
     classicEstimates = $fallback
     twoHand = @($twoHand | Sort-Object)
