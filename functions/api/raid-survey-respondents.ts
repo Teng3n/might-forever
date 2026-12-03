@@ -96,7 +96,7 @@ const decodeBase64 = (value: string) => {
 const getRaidInterest = (person: RaidSurveyPerson) => {
   const answerFor = (question: string) => person.answers.find((answer) => answer.question === question)?.answer ?? "";
   return createRaidInterestResponse(
-    person.name, answerFor("Class"), answerFor("Interest"), answerFor("Main Spec"), person.discord, person.submittedAt,
+    person.name, answerFor("Class"), answerFor("Interest"), answerFor("Main Spec"), person.discord, person.submittedAt, answerFor,
   );
 };
 

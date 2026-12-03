@@ -1,3 +1,5 @@
+import type { RaidSurveyAvailability } from "./raidAvailability";
+
 export const raidRoles = ["Tank", "Healer", "Melee DPS", "Ranged DPS"] as const;
 export type RaidRole = (typeof raidRoles)[number];
 
@@ -12,6 +14,7 @@ export type RaidInterestResponse = {
   className: string;
   interested: boolean;
   mainRole: RaidRole | null;
+  availability?: RaidSurveyAvailability;
 };
 
 export type SurveyCharacterLinks = Record<string, number>;
@@ -69,10 +72,10 @@ export const matchRaidSurveyResponses = (
   }
 
   const eligibleRolesBySlug = new Map<string, RaidRole | null>();
-  const respondedSlugs = new Set<string>();
+  const responsesBySlug = new Map<string, RaidInterestResponse>();
   const unmatched = new Map<string, UnmatchedRaidSurveyResponse>();
   const recordResponse = (member: RosterIdentity, response: RaidInterestResponse) => {
-    respondedSlugs.add(member.slug);
+    responsesBySlug.set(member.slug, response);
     if (response.interested) {
       eligibleRolesBySlug.set(member.slug, response.mainRole ?? null);
     } else {
@@ -119,7 +122,7 @@ export const matchRaidSurveyResponses = (
 
   return {
     eligibleRolesBySlug,
-    respondedSlugs,
+    responsesBySlug,
     unmatchedResponses: [...unmatched.values()].sort((left, right) =>
       Number(right.interested) - Number(left.interested) || left.name.localeCompare(right.name),
     ),

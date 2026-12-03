@@ -46,6 +46,7 @@ import Layout from "../../layouts/Layout.astro";
         <span><strong>Groups 1–2</strong> become the first 10-player raid.</span>
         <span><strong>Groups 3–4</strong> become the second 10-player raid.</span>
         <span>Drag to a group, double-click for the next open slot, or select a name and then a slot.</span>
+        <a href="#raid-availability">Check team availability</a>
       </section>
 
       <section class="raid-planner-loading panel" data-planner-loading>
@@ -88,6 +89,39 @@ import Layout from "../../layouts/Layout.astro";
             <section id="raid-buffs" class="panel raid-frame-buffs" aria-label="Forever raid buffs" data-buff-panel></section>
           </div>
         </div>
+        <section id="raid-availability" class="panel raid-planner-availability" aria-labelledby="raid-availability-heading">
+          <div class="section-heading inline">
+            <div>
+              <h2 id="raid-availability-heading">Team availability</h2>
+              <p class="info-note" data-availability-team></p>
+            </div>
+            <div class="raid-availability-filters">
+              <label class="field">
+                <span>Raid team</span>
+                <select data-availability-team-select></select>
+              </label>
+              <label class="field">
+                <span>Lineup</span>
+                <select data-availability-scope>
+                  <option value="20">20-player · Groups 1–4</option>
+                  <option value="A">10-A · Groups 1–2</option>
+                  <option value="B">10-B · Groups 3–4</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <p class="info-note" data-availability-message></p>
+          <div data-availability-results hidden>
+            <p class="raid-availability-best" data-availability-best></p>
+            <p class="info-note">Select a window to review the lineup. The survey asked for days and start times separately. Times use the survey’s labels.</p>
+            <div class="table-shell" data-availability-grid></div>
+            <div class="raid-availability-slot-summary" data-availability-slot aria-live="polite"></div>
+          </div>
+          <details class="raid-availability-players" data-availability-players hidden>
+            <summary>Assigned players’ survey answers</summary>
+            <div class="table-shell" data-availability-roster></div>
+          </details>
+        </section>
         <section id="unmatched-survey-responses" class="panel" aria-labelledby="unmatched-survey-heading" data-unmatched-survey-review hidden>
           <div class="section-heading inline">
             <div>
@@ -123,6 +157,10 @@ import Layout from "../../layouts/Layout.astro";
 
 <script>
   import { getForeverRaidBuffCoverage, type ForeverRaidGroup } from "../../lib/foreverRaidBuffs";
+  import {
+    getRaidAvailabilityGrid, getRaidDayAvailability, getRaidSlotAvailability, getRaidStartTimes,
+    raidAvailabilityLabels, raidSurveyDays,
+  } from "../../lib/raidAvailability";
   import {
     matchRaidSurveyResponses, normalizeRaidSurveyName, parseRaidRole, raidRoles,
     type RaidInterestResponse, type RaidRole, type SurveyCharacterLinks, type UnmatchedRaidSurveyResponse,
@@ -211,6 +249,13 @@ import Layout from "../../layouts/Layout.astro";
   const board = planner?.querySelector<HTMLElement>("[data-raid-frame-board]");
   const inspector = planner?.querySelector<HTMLElement>("[data-member-inspector]");
   const buffPanel = planner?.querySelector<HTMLElement>("[data-buff-panel]");
+  const availabilityTeam = planner?.querySelector<HTMLSelectElement>("[data-availability-team-select]");
+  const availabilityScope = planner?.querySelector<HTMLSelectElement>("[data-availability-scope]");
+  const availabilityResults = planner?.querySelector<HTMLElement>("[data-availability-results]");
+  const availabilityGrid = planner?.querySelector<HTMLElement>("[data-availability-grid]");
+  const availabilitySummary = planner?.querySelector<HTMLElement>("[data-availability-slot]");
+  const availabilityPlayers = planner?.querySelector<HTMLDetailsElement>("[data-availability-players]");
+  const availabilityRoster = planner?.querySelector<HTMLElement>("[data-availability-roster]");
   const poolList = planner?.querySelector<HTMLElement>("[data-player-pool-list]");
   const poolDropzone = planner?.querySelector<HTMLElement>("[data-player-pool-dropzone]");
   const poolEmpty = planner?.querySelector<HTMLElement>("[data-player-pool-empty]");
@@ -245,6 +290,7 @@ import Layout from "../../layouts/Layout.astro";
   let statusMessage = "";
   let activeTeamId: TeamId = "team-a";
   const coverageViews = new Map<TeamId, CoverageView>([["team-a", "20"], ["team-b", "20"]]);
+  const availabilitySelections = new Map<string, Pick<ReturnType<typeof getRaidAvailabilityGrid>[number], "day" | "time">>();
 
   const setText = (selector: string, value: string | number) => {
     const element = planner?.querySelector<HTMLElement>(selector);
@@ -261,7 +307,7 @@ import Layout from "../../layouts/Layout.astro";
     eligibility?.eligibleRolesBySlug.get(member.slug) ?? parseRaidRole(member.role);
   const isRaidOptIn = (slug: string) => eligibility?.eligibleRolesBySlug.has(slug) ?? false;
   const canAddSearchResult = (slug: string) =>
-    Boolean(eligibility && (isRaidOptIn(slug) || !eligibility.respondedSlugs.has(slug)));
+    Boolean(eligibility && (isRaidOptIn(slug) || !eligibility.responsesBySlug.has(slug)));
   const getPoolQuery = () => normalizeRaidSurveyName(search?.value ?? "");
   const withinOneEdit = (left: string, right: string) => {
     const [shorter, longer] = left.length <= right.length ? [left, right] : [right, left];
@@ -401,18 +447,21 @@ import Layout from "../../layouts/Layout.astro";
     render();
   };
 
+  const selectTeam = (teamId: TeamId) => {
+    activeTeamId = teamId;
+    selectedAssignmentSlug = "";
+    selectedPoolSlug = "";
+    render();
+  };
+
   const renderTeamSwitcher = () => {
     if (!teamSwitcher) return;
     teamSwitcher.replaceChildren();
+    availabilityTeam?.replaceChildren();
     for (const team of plan.teams) {
       const tanks = team.assignments.filter((assignment) => assignment.assignedRole === "Tank").length;
       const healers = team.assignments.filter((assignment) => assignment.assignedRole === "Healer").length;
-      const button = createButton("", `raid-team-switch ${team.id === activeTeamId ? "is-active" : ""}`, () => {
-        activeTeamId = team.id;
-        selectedAssignmentSlug = "";
-        selectedPoolSlug = "";
-        render();
-      });
+      const button = createButton("", `raid-team-switch ${team.id === activeTeamId ? "is-active" : ""}`, () => selectTeam(team.id));
       const name = document.createElement("strong");
       const summary = document.createElement("span");
       name.textContent = team.name;
@@ -420,7 +469,12 @@ import Layout from "../../layouts/Layout.astro";
       button.append(name, summary);
       button.setAttribute("aria-pressed", String(team.id === activeTeamId));
       teamSwitcher.append(button);
+      const option = document.createElement("option");
+      option.value = team.id;
+      option.textContent = team.name;
+      availabilityTeam?.append(option);
     }
+    if (availabilityTeam) availabilityTeam.value = activeTeamId;
   };
 
   const createPoolRoleIcon = (role: RaidRole | null) => {
@@ -918,6 +972,7 @@ import Layout from "../../layouts/Layout.astro";
       const button = createButton(label, `raid-coverage-tab ${view === candidate ? "is-active" : ""}`, () => {
         coverageViews.set(team.id, candidate);
         renderBuffs();
+        renderAvailability();
       });
       button.setAttribute("aria-pressed", String(view === candidate));
       nav.append(button);
@@ -955,6 +1010,145 @@ import Layout from "../../layouts/Layout.astro";
     buffPanel.append(note);
   };
 
+  const createAvailabilityTable = (label: string, headers: readonly string[], className: string) => {
+    const table = document.createElement("table");
+    table.className = `data-table ${className}`;
+    const caption = document.createElement("caption");
+    caption.className = "sr-only";
+    caption.textContent = label;
+    const head = document.createElement("thead");
+    const header = document.createElement("tr");
+    for (const label of headers) {
+      const cell = document.createElement("th");
+      cell.scope = "col";
+      cell.textContent = label;
+      header.append(cell);
+    }
+    head.append(header);
+    const body = document.createElement("tbody");
+    table.append(caption, head, body);
+    return { table, body };
+  };
+
+  const renderAvailability = () => {
+    const team = getActiveTeam();
+    if (!team || !availabilityScope || !availabilityGrid || !availabilityResults || !availabilitySummary || !availabilityPlayers || !availabilityRoster) return;
+    const gridContainer = availabilityGrid;
+    const rosterContainer = availabilityRoster;
+    const summary = availabilitySummary;
+    const view = coverageViews.get(team.id) ?? "20";
+    availabilityScope.value = view;
+    const assignments = team.assignments.filter((assignment) => view === "20" || getSubgroup(assignment.raidGroup) === view);
+    const players = assignments.map((assignment) => ({
+      assignment,
+      member: getMember(assignment.characterSlug),
+      response: eligibility?.responsesBySlug.get(assignment.characterSlug),
+    })).sort((left, right) => left.assignment.raidGroup - right.assignment.raidGroup ||
+      (left.member?.name ?? left.assignment.characterSlug).localeCompare(right.member?.name ?? right.assignment.characterSlug),
+    );
+    const capacity = view === "20" ? 20 : 10;
+    const matched = players.filter((player) => player.response).length;
+    const source = eligibility ? `${surveySource === "live" ? "Live" : "Synced"} survey` : "Survey unavailable";
+    setText("[data-availability-team]", `${players.length}/${capacity} assigned · ${matched} matched survey ${matched === 1 ? "response" : "responses"} · ${source}${dirty ? " · Unsaved plan" : ""}`);
+    const startTimes = getRaidStartTimes((surveyResponses ?? []).map((response) => response.availability));
+    const message = !players.length ? "No players are assigned to this lineup yet."
+      : !eligibility ? "Survey responses are unavailable. Use Reload to try again."
+      : !matched ? "No survey responses are matched to this lineup. Review unmatched responses or ask players to fill out the survey."
+      : !startTimes.length ? "There are no start times in the loaded survey responses." : "";
+    setText("[data-availability-message]", message);
+    availabilityResults.hidden = Boolean(message);
+    availabilityPlayers.hidden = !players.length || !eligibility;
+    gridContainer.replaceChildren();
+    rosterContainer.replaceChildren();
+
+    type Slot = ReturnType<typeof getRaidAvailabilityGrid>[number];
+    const renderRoster = (slot?: Slot) => {
+      const { table, body } = createAvailabilityTable("Assigned players’ survey answers", [
+        "Character", "Group / role", ...(slot ? ["Selected window"] : []), ...raidSurveyDays.map((day) => day.slice(0, 3)), "Start times",
+      ], "raid-availability-roster");
+      for (const { assignment, member, response } of players) {
+        const row = document.createElement("tr");
+        const name = document.createElement("th");
+        name.scope = "row";
+        name.textContent = member?.name ?? assignment.characterSlug;
+        const group = document.createElement("td");
+        group.textContent = `G${assignment.raidGroup} · ${assignment.assignedRole}`;
+        row.append(name, group);
+        if (slot) {
+          const cell = document.createElement("td");
+          const status = getRaidSlotAvailability(response?.availability, slot.day, slot.time);
+          cell.className = `raid-availability-answer is-${status}`;
+          cell.textContent = response ? raidAvailabilityLabels[status] : "No matched response";
+          row.append(cell);
+        }
+        for (const day of raidSurveyDays) {
+          const cell = document.createElement("td");
+          const status = getRaidDayAvailability(response?.availability, day);
+          cell.className = `raid-availability-answer is-${status}`;
+          cell.textContent = response?.availability?.days[day] ?? "—";
+          row.append(cell);
+        }
+        const times = document.createElement("td");
+        times.textContent = response?.availability?.startTimes.join(", ") || (response ? "No times selected" : "No matched response");
+        row.append(times);
+        body.append(row);
+      }
+      rosterContainer.replaceChildren(table);
+    };
+    if (message) {
+      if (!availabilityPlayers.hidden) renderRoster();
+      return;
+    }
+
+    const grid = getRaidAvailabilityGrid(players.map((player) => player.response?.availability), startTimes);
+    const best = [...grid].sort((left, right) => right.counts.available - left.counts.available || right.counts.sometimes - left.counts.sometimes)[0];
+    setText("[data-availability-best]", best.counts.available || best.counts.sometimes
+      ? `Best overlap · ${best.day} at ${best.time} · ${best.counts.available} of ${players.length} available${best.counts.sometimes ? ` · ${best.counts.sometimes} sometimes` : ""}`
+      : "No reported overlap between days and start times for this lineup.");
+    const key = `${team.id}:${view}`;
+    const previous = availabilitySelections.get(key);
+    const selected = grid.find((slot) => slot.day === previous?.day && slot.time === previous.time) ?? best;
+    const { table, body } = createAvailabilityTable("Availability by raid day and start time", ["Raid day", ...startTimes], "raid-availability-grid-table");
+    const buttons = new Map<Slot, HTMLButtonElement>();
+    const selectSlot = (slot: Slot) => {
+      availabilitySelections.set(key, { day: slot.day, time: slot.time });
+      for (const [entry, button] of buttons) button.setAttribute("aria-pressed", String(entry === slot));
+      const { counts } = slot;
+      const heading = document.createElement("strong");
+      heading.textContent = `${slot.day} at ${slot.time}`;
+      const detail = document.createElement("span");
+      const breakdown = [`${counts.available} available`, `${counts.sometimes} sometimes`, `${counts.unavailable} unavailable`,
+        `${counts["time-not-selected"]} didn’t select this time`, `${counts.unknown} with missing answers`];
+      if (counts.available < capacity) breakdown.push(`${capacity - counts.available} more to confirm or fill for a ${capacity}-player lineup`);
+      detail.textContent = breakdown.join(" · ");
+      summary.replaceChildren(heading, detail);
+      renderRoster(slot);
+    };
+    for (const day of raidSurveyDays) {
+      const row = document.createElement("tr");
+      const label = document.createElement("th");
+      label.scope = "row";
+      label.textContent = day;
+      row.append(label);
+      for (const slot of grid.filter((entry) => entry.day === day)) {
+        const cell = document.createElement("td");
+        const { available, sometimes } = slot.counts;
+        const state = available ? "available" : sometimes ? "sometimes" : "unknown";
+        const button = createButton(`${available}/${players.length}`, `raid-availability-window is-${state}`, () => selectSlot(slot));
+        const number = document.createElement("small");
+        number.textContent = sometimes ? `+${sometimes} sometimes` : "";
+        button.append(number);
+        button.setAttribute("aria-label", `${day} at ${slot.time}, ${available} of ${players.length} available, ${sometimes} sometimes`);
+        buttons.set(slot, button);
+        cell.append(button);
+        row.append(cell);
+      }
+      body.append(row);
+    }
+    gridContainer.append(table);
+    selectSlot(selected);
+  };
+
   const render = () => {
     if (!loaded) return;
     renderTeamSwitcher();
@@ -962,6 +1156,7 @@ import Layout from "../../layouts/Layout.astro";
     renderBoard();
     renderInspector();
     renderBuffs();
+    renderAvailability();
     const assignments = plan.teams.flatMap((team) => team.assignments);
     const assigned = new Set(assignments.map((assignment) => assignment.characterSlug));
     const eligible = eligibility?.eligibleRolesBySlug;
@@ -1059,6 +1254,18 @@ import Layout from "../../layouts/Layout.astro";
 
   search?.addEventListener("input", updatePoolFilter);
   roleFilter?.addEventListener("change", updatePoolFilter);
+  availabilityTeam?.addEventListener("change", () => {
+    const team = plan.teams.find((candidate) => candidate.id === availabilityTeam.value);
+    if (team) selectTeam(team.id);
+  });
+  availabilityScope?.addEventListener("change", () => {
+    const team = getActiveTeam();
+    const view = availabilityScope.value;
+    if (!team || (view !== "20" && view !== "A" && view !== "B")) return;
+    coverageViews.set(team.id, view);
+    renderAvailability();
+    renderBuffs();
+  });
   saveButton?.addEventListener("click", savePlan);
   saveSurveyButton?.addEventListener("click", savePlan);
   reloadButton?.addEventListener("click", loadPlanner);
