@@ -1,18 +1,16 @@
 ---
 import Layout from "../layouts/Layout.astro";
 import PageHeader from "../components/PageHeader.astro";
-
-const discordUrl = "https://discord.gg/Eg3UkkgcGj";
 ---
 
 <Layout title="Might Forever | Guild Overview">
   <PageHeader
     eyebrow="World of Warcraft: Forever"
     title="Might"
-    description="The live guild overview: roster growth, character progress, recent activity, and the people building our next chapter."
+    description="Guild roster, character progress, and recent activity."
   />
 
-  <section class="overview-hero-grid">
+  <div class="overview-stack">
     <article class="panel overview-guild-card">
       <div class="section-heading">
         <p class="eyebrow">Guild pulse</p>
@@ -26,21 +24,9 @@ const discordUrl = "https://discord.gg/Eg3UkkgcGj";
       <p class="overview-sync-note" data-overview-sync>Connecting to Blizzard…</p>
     </article>
 
-    <article class="panel overview-milestone-card">
-      <div>
-        <p class="eyebrow">Next chapter</p>
-        <h2>Raiding begins December 12</h2>
-        <p>The site is concentrating on the guild, its characters, professions, and history until raid operations begin.</p>
-      </div>
-      <a class="filter-button" href="/roster">Explore the roster</a>
-    </article>
-  </section>
-
-  <section class="overview-main-grid">
     <article class="panel overview-activity-panel" aria-labelledby="activity-heading">
       <div class="character-section-heading">
         <div>
-          <p class="eyebrow">Since your last visit</p>
           <h2 id="activity-heading">Recent guild activity</h2>
         </div>
         <span class="overview-live-label">Live</span>
@@ -50,40 +36,7 @@ const discordUrl = "https://discord.gg/Eg3UkkgcGj";
       </div>
     </article>
 
-    <aside class="overview-side-stack">
-      <article class="panel overview-level-cap-panel">
-        <div class="section-heading">
-          <p class="eyebrow">Level 60 roster</p>
-          <h2>Characters to know</h2>
-        </div>
-        <div class="overview-character-list" data-overview-characters>
-          <p class="muted">Loading characters…</p>
-        </div>
-        <a class="overview-text-link" href="/roster">View the complete roster</a>
-      </article>
-
-      <article class="panel resources-panel">
-        <div class="section-heading">
-          <p class="eyebrow">Guild resources</p>
-          <h2>Go deeper</h2>
-        </div>
-        <div class="resource-list compact">
-          <a class="resource-link" href="/roster">
-            <span>Character roster</span>
-            <small>Gear, profiles, ranks, and history</small>
-          </a>
-          <a class="resource-link" href="/crafting">
-            <span>Crafting directory</span>
-            <small>Find guild professions and skill levels</small>
-          </a>
-          <a class="resource-link" href={discordUrl}>
-            <span>Discord</span>
-            <small>Community and guild coordination</small>
-          </a>
-        </div>
-      </article>
-    </aside>
-  </section>
+  </div>
 </Layout>
 
 <script>
@@ -91,15 +44,6 @@ const discordUrl = "https://discord.gg/Eg3UkkgcGj";
     ok: true;
     syncedAt: string;
     summary: { memberCount: number; levelCapCount: number; averageItemLevel: number | null };
-    members: Array<{
-      slug: string;
-      name: string;
-      level: number;
-      className: string;
-      specialization: string;
-      role: string;
-      profileUrl: string;
-    }>;
   };
 
   type ActivityPayload = {
@@ -113,11 +57,6 @@ const discordUrl = "https://discord.gg/Eg3UkkgcGj";
       detail: string;
       occurredAt: string;
     }>;
-  };
-
-  const classColors: Record<string, string> = {
-    Druid: "#ff7c0a", Hunter: "#aad372", Mage: "#3fc7eb", Paladin: "#f48cba", Priest: "#ffffff",
-    Rogue: "#fff468", Shaman: "#0070dd", Warlock: "#8788ee", Warrior: "#c69b6d",
   };
 
   const setText = (selector: string, value: string | number) => {
@@ -147,29 +86,6 @@ const discordUrl = "https://discord.gg/Eg3UkkgcGj";
     setText("[data-overview-item-level]", payload.summary.averageItemLevel ?? "—");
     setText("[data-overview-sync]", `Updated ${formatDate(payload.syncedAt)} PT`);
 
-    const list = document.querySelector<HTMLElement>("[data-overview-characters]");
-    if (!list) return;
-    list.replaceChildren();
-    const members = payload.members.filter((member) => member.level >= 60).slice(0, 7);
-
-    for (const member of members) {
-      const link = document.createElement("a");
-      const marker = document.createElement("span");
-      const copy = document.createElement("span");
-      const name = document.createElement("strong");
-      const detail = document.createElement("small");
-      link.href = member.profileUrl;
-      marker.className = "overview-character-marker";
-      marker.style.setProperty("--class-color", classColors[member.className] ?? "#7c8cff");
-      copy.className = "overview-character-copy";
-      name.textContent = member.name;
-      detail.textContent = [member.className, member.specialization !== "Unknown" ? member.specialization : "", member.role !== "Unknown" ? member.role : ""]
-        .filter(Boolean)
-        .join(" · ");
-      copy.append(name, detail);
-      link.append(marker, copy);
-      list.append(link);
-    }
   };
 
   const loadActivity = async () => {
@@ -188,7 +104,7 @@ const discordUrl = "https://discord.gg/Eg3UkkgcGj";
       return;
     }
 
-    for (const event of payload.events.slice(0, 10)) {
+    for (const event of payload.events.slice(0, 15)) {
       const row = document.createElement(event.characterSlug ? "a" : "article");
       const marker = document.createElement("span");
       const copy = document.createElement("span");
@@ -201,7 +117,7 @@ const discordUrl = "https://discord.gg/Eg3UkkgcGj";
       marker.setAttribute("aria-hidden", "true");
       marker.textContent = event.type === "gear" ? "+" : event.type === "encounter" ? "✓" : "★";
       copy.className = "overview-activity-copy";
-      title.textContent = event.title;
+      title.textContent = event.type === "gear" && event.characterName ? `${event.characterName} ${event.title.replace(/^Gained /, "gained ")}` : event.title;
       detail.textContent = event.detail;
       time.dateTime = event.occurredAt;
       time.textContent = formatDate(event.occurredAt);

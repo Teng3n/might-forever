@@ -67,128 +67,71 @@ interface EventRow {
   occurred_at: string;
 }
 
-const buildGearHash = (items: ForeverCharacterItem[]) =>
+type SnapshotItem = Pick<ForeverCharacterItem, "id" | "slot" | "name" | "itemLevel" | "quality">;
+
+export interface CharacterSnapshotInput {
+  syncedAt: string;
+  character: Pick<ForeverCharacterPayload["character"], "id" | "slug" | "equippedItemLevel" | "averageItemLevel">;
+  equipment: SnapshotItem[];
+  pvp?: Pick<ForeverCharacterPayload["pvp"], "honorableKills">;
+}
+
+const buildGearHash = (items: SnapshotItem[]) =>
   items
     .map((item) => `${item.slot}:${item.id}:${item.itemLevel ?? ""}`)
     .sort((left, right) => left.localeCompare(right))
     .join("|");
 
-const insertSnapshot = async (
+const prepareSnapshot = (
   db: D1Database,
-  payload: ForeverCharacterPayload,
+  payload: CharacterSnapshotInput,
   gearHash: string,
   isBaseline: boolean,
-) => {
-  const row = await db
-    .prepare(
-      `INSERT INTO character_snapshots (
-        character_id,
-        character_slug,
-        captured_at,
-        gear_hash,
-        equipped_item_level,
-        average_item_level,
-        honorable_kills,
-        is_baseline,
-        gear_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      RETURNING id`,
-    )
-    .bind(
-      payload.character.id,
-      payload.character.slug,
-      payload.syncedAt,
-      gearHash,
-      payload.character.equippedItemLevel,
-      payload.character.averageItemLevel,
-      payload.pvp.honorableKills,
-      isBaseline ? 1 : 0,
-      JSON.stringify(payload.equipment),
-    )
-    .first<{ id: number }>();
+  honorableKills: number,
+) => db.prepare(
+  `INSERT INTO character_snapshots (
+    character_id, character_slug, captured_at, gear_hash, equipped_item_level,
+    average_item_level, honorable_kills, is_baseline, gear_json
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+).bind(
+  payload.character.id, payload.character.slug, payload.syncedAt, gearHash,
+  payload.character.equippedItemLevel, payload.character.averageItemLevel, honorableKills,
+  isBaseline ? 1 : 0, JSON.stringify(payload.equipment),
+);
 
-  if (!row?.id) {
-    throw new Error("Unable to create a character snapshot.");
-  }
-
-  return row.id;
-};
-
-const insertFirstSeenItems = async (
+const prepareFirstSeenItems = (
   db: D1Database,
-  payload: ForeverCharacterPayload,
-  snapshotId: number,
-  items: ForeverCharacterItem[],
+  payload: CharacterSnapshotInput,
+  gearHash: string,
+  items: SnapshotItem[],
   isBaseline: boolean,
 ) => {
-  if (!items.length) {
-    return;
-  }
-
   const statements: D1PreparedStatement[] = [];
-
+  const snapshotId = `SELECT id FROM character_snapshots
+    WHERE character_id = ? AND captured_at = ? AND gear_hash = ? ORDER BY id DESC LIMIT 1`;
+  const snapshotKey = [payload.character.id, payload.syncedAt, gearHash];
   for (const item of items) {
-    statements.push(
-      db
-        .prepare(
-          `INSERT OR IGNORE INTO character_items (
-            character_id,
-            item_id,
-            first_seen_at,
-            first_snapshot_id,
-            first_seen_as_baseline,
-            item_name,
-            item_level,
-            quality,
-            slot_type
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .bind(
-          payload.character.id,
-          item.id,
-          payload.syncedAt,
-          snapshotId,
-          isBaseline ? 1 : 0,
-          item.name,
-          item.itemLevel,
-          item.quality,
-          item.slot,
-        ),
-    );
-
+    statements.push(db.prepare(
+      `INSERT OR IGNORE INTO character_items (
+        character_id, item_id, first_seen_at, first_snapshot_id, first_seen_as_baseline,
+        item_name, item_level, quality, slot_type
+      ) VALUES (?, ?, ?, (${snapshotId}), ?, ?, ?, ?, ?)`,
+    ).bind(
+      payload.character.id, item.id, payload.syncedAt, ...snapshotKey, isBaseline ? 1 : 0,
+      item.name, item.itemLevel, item.quality, item.slot,
+    ));
     if (!isBaseline) {
-      statements.push(
-        db
-          .prepare(
-            `INSERT OR IGNORE INTO character_gear_events (
-              character_id,
-              character_slug,
-              event_type,
-              item_id,
-              item_name,
-              item_level,
-              quality,
-              slot_type,
-              occurred_at,
-              snapshot_id
-            ) VALUES (?, ?, 'GAINED', ?, ?, ?, ?, ?, ?, ?)`,
-          )
-          .bind(
-            payload.character.id,
-            payload.character.slug,
-            item.id,
-            item.name,
-            item.itemLevel,
-            item.quality,
-            item.slot,
-            payload.syncedAt,
-            snapshotId,
-          ),
-      );
+      statements.push(db.prepare(
+        `INSERT OR IGNORE INTO character_gear_events (
+          character_id, character_slug, event_type, item_id, item_name, item_level,
+          quality, slot_type, occurred_at, snapshot_id
+        ) SELECT ?, ?, 'GAINED', item_id, item_name, item_level, quality, slot_type, first_seen_at, first_snapshot_id
+          FROM character_items WHERE character_id = ? AND item_id = ?
+            AND first_snapshot_id = (${snapshotId}) AND first_seen_as_baseline = 0`,
+      ).bind(payload.character.id, payload.character.slug, payload.character.id, item.id, ...snapshotKey));
     }
   }
-
-  await db.batch(statements);
+  return statements;
 };
 
 const readHistory = async (db: D1Database, characterId: number): Promise<CharacterHistoryPayload> => {
@@ -262,10 +205,10 @@ const readHistory = async (db: D1Database, characterId: number): Promise<Charact
   };
 };
 
-export const recordCharacterSnapshot = async (
+export const captureCharacterSnapshot = async (
   db: D1Database,
-  payload: ForeverCharacterPayload,
-): Promise<CharacterHistoryPayload> => {
+  payload: CharacterSnapshotInput,
+) => {
   const latest = await db
     .prepare(
       `SELECT
@@ -284,37 +227,36 @@ export const recordCharacterSnapshot = async (
     .bind(payload.character.id)
     .first<SnapshotRow>();
   const gearHash = buildGearHash(payload.equipment);
+  const honorableKills = payload.pvp?.honorableKills ?? latest?.honorable_kills ?? 0;
   const snapshotChanged =
     !latest ||
     latest.gear_hash !== gearHash ||
     latest.equipped_item_level !== payload.character.equippedItemLevel ||
     latest.average_item_level !== payload.character.averageItemLevel ||
-    latest.honorable_kills !== payload.pvp.honorableKills;
+    latest.honorable_kills !== honorableKills;
 
-  if (snapshotChanged) {
-    const snapshotId = await insertSnapshot(db, payload, gearHash, !latest);
+  if (!snapshotChanged || (latest && latest.captured_at > payload.syncedAt)) return;
+  const knownResult = latest ? await db.prepare("SELECT item_id FROM character_items WHERE character_id = ?")
+    .bind(payload.character.id).all<{ item_id: number }>() : null;
+  const knownIds = new Set((knownResult?.results ?? []).map((row) => row.item_id));
+  const newItems = payload.equipment.filter((item) => !knownIds.has(item.id));
+  await db.batch([
+    prepareSnapshot(db, payload, gearHash, !latest, honorableKills),
+    ...prepareFirstSeenItems(db, payload, gearHash, newItems, !latest),
+  ]);
+};
 
-    if (!latest) {
-      await insertFirstSeenItems(db, payload, snapshotId, payload.equipment, true);
-    } else {
-      const knownResult = await db
-        .prepare("SELECT item_id FROM character_items WHERE character_id = ?")
-        .bind(payload.character.id)
-        .all<{ item_id: number }>();
-      const knownIds = new Set((knownResult.results ?? []).map((row) => row.item_id));
-      const newItems = payload.equipment.filter((item) => !knownIds.has(item.id));
-      await insertFirstSeenItems(db, payload, snapshotId, newItems, false);
-    }
-  }
-
+export const recordCharacterSnapshot = async (db: D1Database, payload: ForeverCharacterPayload): Promise<CharacterHistoryPayload> => {
+  await captureCharacterSnapshot(db, payload);
   return readHistory(db, payload.character.id);
 };
 
-export const readRecentGuildGearEvents = async (db: D1Database, limit = 20) => {
+export const readRecentGuildGearEvents = async (db: D1Database, characterIds: readonly number[], limit = 20) => {
   const result = await db
     .prepare(
       `SELECT
         id,
+        character_id,
         character_slug,
         item_id,
         item_name,
@@ -323,12 +265,14 @@ export const readRecentGuildGearEvents = async (db: D1Database, limit = 20) => {
         slot_type,
         occurred_at
       FROM character_gear_events
+      WHERE character_id IN (SELECT value FROM json_each(?))
       ORDER BY occurred_at DESC, id DESC
       LIMIT ?`,
     )
-    .bind(Math.max(1, Math.min(limit, 50)))
+    .bind(JSON.stringify(characterIds), Math.max(1, Math.min(limit, 50)))
     .all<{
       id: number;
+      character_id: number;
       character_slug: string;
       item_id: number;
       item_name: string;
@@ -340,6 +284,7 @@ export const readRecentGuildGearEvents = async (db: D1Database, limit = 20) => {
 
   return (result.results ?? []).map((event) => ({
     id: event.id,
+    characterId: event.character_id,
     characterSlug: event.character_slug,
     itemId: event.item_id,
     itemName: event.item_name,

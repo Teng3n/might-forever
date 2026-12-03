@@ -3903,45 +3903,16 @@ th[data-sort-type="number"][aria-sort="descending"] .sort-indicator::after {
 }
 
 /* Might Forever live guild overview */
-.overview-hero-grid,
-.overview-main-grid {
+.overview-stack {
   display: grid;
   gap: 18px;
   margin-top: 18px;
 }
 
-.overview-hero-grid {
-  grid-template-columns: minmax(0, 1.35fr) minmax(290px, 0.65fr);
-}
-
-.overview-main-grid {
-  grid-template-columns: minmax(0, 1.45fr) minmax(310px, 0.7fr);
-  align-items: start;
-}
-
 .overview-guild-card,
-.overview-milestone-card,
-.overview-activity-panel,
-.overview-level-cap-panel {
+.overview-activity-panel {
   display: grid;
   gap: 18px;
-}
-
-.overview-milestone-card {
-  align-content: space-between;
-  border-color: rgba(200, 155, 60, 0.42);
-  background:
-    linear-gradient(125deg, rgba(200, 155, 60, 0.12), transparent 58%),
-    var(--panel);
-}
-
-.overview-milestone-card h2,
-.overview-milestone-card p {
-  margin-top: 0;
-}
-
-.overview-milestone-card .filter-button {
-  justify-self: start;
 }
 
 .overview-stat-grid {
@@ -3977,11 +3948,6 @@ th[data-sort-type="number"][aria-sort="descending"] .sort-indicator::after {
   margin: 0;
 }
 
-.overview-side-stack {
-  display: grid;
-  gap: 18px;
-}
-
 .overview-live-label {
   border: 1px solid rgba(30, 255, 0, 0.44);
   border-radius: 3px;
@@ -3993,8 +3959,7 @@ th[data-sort-type="number"][aria-sort="descending"] .sort-indicator::after {
   text-transform: uppercase;
 }
 
-.overview-activity-list,
-.overview-character-list {
+.overview-activity-list {
   display: grid;
 }
 
@@ -4010,7 +3975,6 @@ th[data-sort-type="number"][aria-sort="descending"] .sort-indicator::after {
 }
 
 a.overview-activity-row:hover strong,
-.overview-character-list a:hover strong,
 .overview-text-link:hover {
   color: var(--accent-soft);
 }
@@ -4035,15 +3999,13 @@ a.overview-activity-row:hover strong,
   color: #f4b64d;
 }
 
-.overview-activity-copy,
-.overview-character-copy {
+.overview-activity-copy {
   display: grid;
   gap: 3px;
   min-width: 0;
 }
 
-.overview-activity-copy strong,
-.overview-character-copy strong {
+.overview-activity-copy strong {
   overflow: hidden;
   color: var(--text);
   font-size: 0.92rem;
@@ -4051,28 +4013,10 @@ a.overview-activity-row:hover strong,
   white-space: nowrap;
 }
 
-.overview-activity-copy small,
-.overview-character-copy small {
+.overview-activity-copy small {
   color: var(--muted);
   font-size: 0.78rem;
   line-height: 1.35;
-}
-
-.overview-character-list a {
-  display: grid;
-  grid-template-columns: 8px minmax(0, 1fr);
-  gap: 10px;
-  align-items: stretch;
-  border-top: 1px solid rgba(62, 82, 132, 0.42);
-  padding: 11px 0;
-  color: inherit;
-  text-decoration: none;
-}
-
-.overview-character-marker {
-  width: 4px;
-  border-radius: 2px;
-  background: var(--class-color, #7c8cff);
 }
 
 .overview-text-link {
@@ -4278,21 +4222,31 @@ a.overview-activity-row:hover strong,
 
 .character-talent-list {
   display: grid;
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
 }
 
 .character-talent-card {
-  display: grid;
-  gap: 9px;
-  border-left: 3px solid var(--accent);
-  padding: 10px 12px;
-  background: rgba(9, 13, 24, 0.48);
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgba(9, 13, 24, 0.64);
 }
 
 .character-talent-heading {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
   gap: 12px;
+  padding: 11px 13px;
+  background: rgba(62, 82, 132, 0.19);
+  border-top: 2px solid var(--accent);
+}
+
+.character-talent-heading h3 {
+  margin: 0;
 }
 
 .character-talent-heading span {
@@ -4301,18 +4255,69 @@ a.overview-activity-row:hover strong,
   font-weight: 800;
 }
 
-.character-talent-chips {
+.character-talent-builds {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 8px;
+  margin-bottom: 14px;
 }
 
-.character-talent-chips span {
-  border: 1px solid rgba(83, 107, 170, 0.58);
-  border-radius: 3px;
-  padding: 3px 6px;
+.character-talent-builds button {
+  padding: 7px 11px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.character-talent-builds button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent-soft);
+}
+
+.character-talent-row {
+  border-top: 1px solid var(--border);
+  padding: 8px 13px;
+}
+
+.character-talent-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.86rem;
+}
+
+summary.character-talent-label {
+  cursor: pointer;
+}
+
+summary.character-talent-label > span:first-child::before {
+  content: "+";
+  display: inline-block;
+  width: 1em;
+  color: var(--accent-soft);
+}
+
+.character-talent-row[open] summary > span:first-child::before {
+  content: "−";
+}
+
+.character-talent-rank {
+  flex: none;
+  color: var(--accent-soft);
+  font-size: 0.75rem;
+}
+
+.character-talent-row p,
+.character-talent-card > .info-note {
+  margin: 8px 13px;
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: 0.78rem;
+  white-space: pre-line;
 }
 
 .character-profession-heading {
@@ -4321,19 +4326,13 @@ a.overview-activity-row:hover strong,
 }
 
 @media (max-width: 1050px) {
-  .overview-main-grid,
   .crafting-card-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .overview-side-stack {
-    display: contents;
   }
 }
 
 @media (max-width: 760px) {
-  .overview-hero-grid,
-  .overview-main-grid,
+  .character-talent-list,
   .crafting-summary-grid,
   .crafting-toolbar,
   .crafting-card-grid {
@@ -5815,15 +5814,15 @@ a.overview-activity-row:hover strong,
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.3);
 }
 
-.character-profile-identity h2,
+.character-profile-identity h1,
 .character-profile-identity p {
   margin: 0;
 }
 
-.character-profile-identity h2 {
+.character-profile-identity h1 {
   margin-top: 4px;
   color: var(--character-color);
-  font-size: clamp(2rem, 5vw, 3.5rem);
+  font-size: clamp(1.85rem, 4vw, 2.65rem);
   line-height: 1;
 }
 
@@ -5848,7 +5847,7 @@ a.overview-activity-row:hover strong,
 
 .character-profile-highlights {
   display: grid;
-  grid-template-columns: repeat(2, minmax(120px, 1fr));
+  grid-template-columns: repeat(3, minmax(112px, 1fr));
   gap: 10px;
 }
 
@@ -5878,11 +5877,32 @@ a.overview-activity-row:hover strong,
   font-variant-numeric: tabular-nums;
 }
 
-.character-profile-primary-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
+.character-profile-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.character-profile-tabs a {
+  display: block;
+  padding: 9px 13px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.character-profile-tabs a[aria-current="page"] {
+  border-color: var(--accent);
+  color: var(--text);
+  background: rgba(62, 82, 132, 0.16);
+}
+
+.character-profile-tabs a:hover {
+  color: var(--accent-soft);
 }
 
 .character-section-heading {
@@ -6211,13 +6231,6 @@ a.overview-activity-row:hover strong,
   line-height: 1.45;
 }
 
-.character-profile-secondary-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-  align-items: start;
-}
-
 .character-pvp-summary {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -6412,7 +6425,7 @@ a.overview-activity-row:hover strong,
   }
 
   .character-profile-highlights {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .character-equipment-layout {
@@ -6433,9 +6446,6 @@ a.overview-activity-row:hover strong,
     grid-row: 3;
   }
 
-  .character-profile-secondary-grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (max-width: 680px) {

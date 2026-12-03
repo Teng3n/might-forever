@@ -94,8 +94,14 @@ export interface ForeverTalentTree {
   talents: Array<{
     id: number | null;
     name: string;
-    rank: number;
+    rank: number | null;
+    description: string;
   }>;
+}
+
+export interface ForeverTalentBuild {
+  active: boolean;
+  trees: ForeverTalentTree[];
 }
 
 export interface ForeverAchievement {
@@ -134,6 +140,7 @@ export interface ForeverCharacterPayload {
   equipment: ForeverCharacterItem[];
   equipmentSets: ForeverEquipmentSet[];
   talentTrees: ForeverTalentTree[];
+  talentBuilds: ForeverTalentBuild[];
   professions: ForeverProfession[];
   achievements: ForeverAchievement[];
   pvp: {
@@ -636,20 +643,8 @@ const parseProfessions = (value: unknown, locale: string): ForeverProfession[] =
   );
 };
 
-const parseTalentTrees = (value: unknown, locale: string): ForeverTalentTree[] => {
-  if (!isRecord(value) || !Array.isArray(value.specialization_groups)) {
-    return [];
-  }
-
-  const activeGroup = value.specialization_groups.find(
-    (group) => isRecord(group) && group.is_active === true && Array.isArray(group.specializations),
-  );
-
-  if (!isRecord(activeGroup) || !Array.isArray(activeGroup.specializations)) {
-    return [];
-  }
-
-  return activeGroup.specializations
+const parseTalentTrees = (specializations: unknown[], locale: string): ForeverTalentTree[] => {
+  return specializations
     .flatMap((entry): ForeverTalentTree[] => {
       if (!isRecord(entry)) {
         return [];
@@ -687,7 +682,8 @@ const parseTalentTrees = (value: unknown, locale: string): ForeverTalentTree[] =
           {
             id: getReferenceId(talentReference),
             name: talentName,
-            rank: cleanNumber(talent.rank) ?? cleanNumber(talent.points) ?? 1,
+            rank: cleanNumber(talent.talent_rank) ?? cleanNumber(talent.rank) ?? cleanNumber(talent.points),
+            description: getLocalizedString(getNestedRecord(talent, "spell_tooltip")?.description, locale),
           },
         ];
       });
@@ -696,11 +692,20 @@ const parseTalentTrees = (value: unknown, locale: string): ForeverTalentTree[] =
         {
           id: getReferenceId(reference),
           name,
-          spentPoints: cleanNumber(entry.spent_points) ?? talents.reduce((total, talent) => total + talent.rank, 0),
+          spentPoints: cleanNumber(entry.spent_points) ?? talents.reduce((total, talent) => total + (talent.rank ?? 0), 0),
           talents,
         },
       ];
     });
+};
+
+const parseTalentBuilds = (value: unknown, locale: string): ForeverTalentBuild[] => {
+  if (!isRecord(value) || !Array.isArray(value.specialization_groups)) return [];
+  return value.specialization_groups.flatMap((group): ForeverTalentBuild[] => {
+    if (!isRecord(group) || !Array.isArray(group.specializations)) return [];
+    const trees = parseTalentTrees(group.specializations, locale);
+    return trees.length ? [{ active: group.is_active === true, trees }] : [];
+  });
 };
 
 const parseAchievements = (value: unknown, locale: string): ForeverAchievement[] => {
@@ -1179,6 +1184,56 @@ export const getForeverGuildActivity = async (env: ForeverApiEnv): Promise<Forev
   };
 };
 
+export const getForeverActivityRoster = async (env: ForeverApiEnv) => {
+  const { region, locale, guildSlug, profileNamespace, token } = await getSession(env);
+  const roster = await fetchApiJson(getApiUrl(region, locale, profileNamespace,
+    `/data/wow/guild/${encodeURIComponent(guildSlug)}/roster`), token, "guild roster");
+  if (!isRecord(roster) || !Array.isArray(roster.members) || roster.members.length > MAX_ROSTER_SIZE) {
+    throw new ForeverApiError("Blizzard returned an unsupported guild roster response.");
+  }
+  const members = roster.members.flatMap((row) => {
+    const character = isRecord(row) ? getNestedRecord(row, "character") : null;
+    const id = cleanNumber(character?.id);
+    const slug = cleanString(character?.slug).toLowerCase();
+    const name = [cleanString(character?.name), cleanString(character?.surname)].filter(Boolean).join(" ");
+    const level = cleanNumber(character?.level);
+    return id !== null && slug && name && level !== null ? [{ id, slug, name, level }] : [];
+  });
+
+  const readMember = async (member: (typeof members)[number]) => {
+    const path = `/profile/wow/character/${encodeURIComponent(member.slug)}`;
+    const request = (suffix: string) => fetchApiJson(getApiUrl(region, locale, profileNamespace, path + suffix), token, `character${suffix}`);
+    const [profile, equipment, achievements] = await Promise.allSettled([request(""), request("/equipment"), request("/achievements")]);
+    const profileData = profile.status === "fulfilled" && isRecord(profile.value) ? profile.value : null;
+    const equipmentData = equipment.status === "fulfilled" && isRecord(equipment.value) ? equipment.value : null;
+    const items = Array.isArray(equipmentData?.equipped_items) ? equipmentData.equipped_items.flatMap((item) => {
+      if (!isRecord(item)) return [];
+      const id = getReferenceId(item.item);
+      const slot = getTypeName(item.slot);
+      const name = cleanString(item.name);
+      return id !== null && slot && name ? [{ id, slot, name, itemLevel: getNestedNumber(item, "level"), quality: getTypeName(item.quality) || "UNKNOWN" }] : [];
+    }) : null;
+    const snapshot = profileData && cleanNumber(profileData.id) === member.id && items ? {
+      syncedAt: new Date().toISOString(),
+      character: { ...member, equippedItemLevel: cleanNumber(profileData.equipped_item_level), averageItemLevel: cleanNumber(profileData.average_item_level) },
+      equipment: items,
+    } : null;
+    const events: ForeverGuildActivityEvent[] | null = achievements.status === "fulfilled"
+      ? parseAchievements(achievements.value, locale).map((achievement) => ({
+        id: `achievement-${member.id}-${achievement.id ?? achievement.name}-${achievement.completedAt}`,
+        type: "achievement",
+        characterName: member.name,
+        characterSlug: member.slug,
+        title: achievement.name,
+        detail: `${member.name} earned an achievement.`,
+        occurredAt: achievement.completedAt,
+      })) : null;
+    return { events, snapshot };
+  };
+
+  return { members, readMember };
+};
+
 const getAsset = (value: unknown, keys: string[]) => {
   if (!isRecord(value) || !Array.isArray(value.assets)) {
     return null;
@@ -1460,6 +1515,7 @@ export const getForeverCharacter = async (env: ForeverApiEnv, requestedSlug: str
     const value = getStatisticNumber(statisticsData[key]);
     return value === null || value === 0 ? [] : [{ key, label, value, format }];
   });
+  const talentBuilds = parseTalentBuilds(specializationData, locale);
 
   return {
     ok: true,
@@ -1490,7 +1546,8 @@ export const getForeverCharacter = async (env: ForeverApiEnv, requestedSlug: str
     },
     equipment,
     equipmentSets: [...equipmentSets.values()].sort((left, right) => left.name.localeCompare(right.name)),
-    talentTrees: parseTalentTrees(specializationData, locale),
+    talentTrees: talentBuilds.find((build) => build.active)?.trees ?? [],
+    talentBuilds,
     professions: parseProfessions(professionData, locale),
     achievements: parseAchievements(achievementData, locale),
     pvp: {

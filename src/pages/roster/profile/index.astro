@@ -1,15 +1,13 @@
 ---
 import Layout from "../../../layouts/Layout.astro";
-import PageHeader from "../../../components/PageHeader.astro";
+
+const profileTabs = [
+  ["gear", "Gear"], ["talents", "Talents"], ["stats", "Stats"], ["pvp", "PvP"],
+  ["history", "History"], ["professions", "Professions"], ["reputation", "Reputation"],
+] as const;
 ---
 
 <Layout title="Character Profile | Might Forever">
-  <PageHeader
-    eyebrow="Roster · Character profile"
-    title="Character Profile"
-    description="Current Blizzard equipment with a guild-owned timeline that begins when this profile is first observed."
-  />
-
   <p class="character-profile-back"><a href="/roster">Back to guild roster</a></p>
 
   <section class="panel character-profile-loading" data-character-loading aria-live="polite">
@@ -33,7 +31,7 @@ import PageHeader from "../../../components/PageHeader.astro";
         <img class="character-profile-avatar" data-character-avatar alt="" hidden />
         <div>
           <p class="eyebrow" data-character-guild>Might</p>
-          <h2 data-character-name>Character</h2>
+          <h1 data-character-name>Character</h1>
           <p class="character-profile-subtitle" data-character-subtitle></p>
           <div class="character-profile-actions">
             <span class="character-profile-updated" data-character-updated></span>
@@ -44,113 +42,114 @@ import PageHeader from "../../../components/PageHeader.astro";
         </div>
       </div>
       <div class="character-profile-highlights" aria-label="Character summary">
-        <div><span>Level</span><strong data-character-level>—</strong></div>
         <div><span>Equipped iLvl</span><strong data-character-equipped-ilvl>—</strong></div>
         <div><span>Average iLvl</span><strong data-character-average-ilvl>—</strong></div>
         <div><span>Honorable kills</span><strong data-character-honorable-kills>—</strong></div>
       </div>
     </section>
 
-    <div class="character-profile-primary-grid">
-      <section class="panel character-equipment-panel" aria-labelledby="equipment-heading">
-        <div class="character-section-heading">
-          <div>
-            <p class="eyebrow">Armory</p>
-            <h2 id="equipment-heading">Current equipment</h2>
-          </div>
-          <p class="muted" data-equipment-count></p>
-        </div>
-        <div class="character-equipment-layout" aria-label="Equipped item paper doll">
-          <div class="character-equipment-column is-left" data-equipment-left aria-label="Left equipment slots"></div>
-          <figure class="character-render-stage">
-            <img data-character-render alt="" hidden />
-            <figcaption data-character-render-caption></figcaption>
-          </figure>
-          <div class="character-equipment-column" data-equipment-right aria-label="Right equipment slots"></div>
-          <div class="character-equipment-weapons" data-equipment-weapons aria-label="Weapon equipment slots"></div>
-        </div>
-      </section>
-    </div>
+    <nav class="character-profile-tabs" aria-label="Character profile sections" data-profile-tabs>
+      {profileTabs.map(([key, label]) => <a href={`?tab=${key}`} data-profile-tab={key}>{label}</a>)}
+    </nav>
 
-    <div class="character-profile-secondary-grid">
-      <aside class="panel character-history-panel" aria-labelledby="history-heading">
-        <div class="character-section-heading">
-          <div>
-            <p class="eyebrow">Character history</p>
-            <h2 id="history-heading">Progress timeline</h2>
-          </div>
-          <span class="character-history-count" data-history-count></span>
+    <section class="panel character-equipment-panel" data-profile-panel="gear" aria-labelledby="equipment-heading">
+      <div class="character-section-heading">
+        <div>
+          <p class="eyebrow">Armory</p>
+          <h2 id="equipment-heading">Current equipment</h2>
         </div>
-        <p class="character-history-note" data-history-note></p>
-        <div class="character-item-level-history" data-item-level-history hidden></div>
-        <ol class="character-history-list" data-history-list></ol>
-      </aside>
+        <p class="muted" data-equipment-count></p>
+      </div>
+      <div class="character-equipment-layout" aria-label="Equipped item paper doll">
+        <div class="character-equipment-column is-left" data-equipment-left aria-label="Left equipment slots"></div>
+        <figure class="character-render-stage">
+          <img data-character-render alt="" hidden />
+          <figcaption data-character-render-caption></figcaption>
+        </figure>
+        <div class="character-equipment-column" data-equipment-right aria-label="Right equipment slots"></div>
+        <div class="character-equipment-weapons" data-equipment-weapons aria-label="Weapon equipment slots"></div>
+      </div>
+    </section>
+    <section class="panel character-history-panel" data-profile-panel="history" hidden aria-labelledby="history-heading">
+      <div class="character-section-heading">
+        <div>
+          <p class="eyebrow">Character history</p>
+          <h2 id="history-heading">Progress timeline</h2>
+        </div>
+        <span class="character-history-count" data-history-count></span>
+      </div>
+      <p class="character-history-note" data-history-note></p>
+      <div class="character-item-level-history" data-item-level-history hidden></div>
+      <ol class="character-history-list" data-history-list></ol>
+    </section>
 
-      <section class="panel character-detail-panel" aria-labelledby="pvp-heading">
-        <div class="character-section-heading">
-          <div>
-            <p class="eyebrow">PvP</p>
-            <h2 id="pvp-heading">Battleground record</h2>
-          </div>
+    <section class="panel character-detail-panel" data-profile-panel="pvp" hidden aria-labelledby="pvp-heading">
+      <div class="character-section-heading">
+        <div>
+          <p class="eyebrow">PvP</p>
+          <h2 id="pvp-heading">Battleground record</h2>
         </div>
-        <div class="character-pvp-summary" data-pvp-summary></div>
-      </section>
+      </div>
+      <div class="character-pvp-summary" data-pvp-summary></div>
+    </section>
 
-      <section class="panel character-detail-panel" aria-labelledby="stats-heading">
-        <div class="character-section-heading">
+    <section class="panel character-detail-panel" data-profile-panel="stats" hidden aria-labelledby="stats-heading">
+      <div class="character-section-heading">
+        <div>
+          <p class="eyebrow">Character</p>
+          <h2 id="stats-heading">Core statistics</h2>
+        </div>
+      </div>
+      <dl class="character-stat-grid" data-character-statistics></dl>
+      <section class="character-set-summary" data-character-sets hidden aria-labelledby="equipment-sets-heading">
+        <div class="character-set-summary-heading">
           <div>
-            <p class="eyebrow">Character</p>
-            <h2 id="stats-heading">Core statistics</h2>
+            <p class="eyebrow">Equipment sets</p>
+            <h3 id="equipment-sets-heading">Set bonuses</h3>
           </div>
         </div>
-        <dl class="character-stat-grid" data-character-statistics></dl>
-        <section class="character-set-summary" data-character-sets hidden aria-labelledby="equipment-sets-heading">
-          <div class="character-set-summary-heading">
-            <div>
-              <p class="eyebrow">Equipment sets</p>
-              <h3 id="equipment-sets-heading">Set bonuses</h3>
-            </div>
-          </div>
-          <div class="character-set-list" data-character-set-list></div>
-        </section>
+        <div class="character-set-list" data-character-set-list></div>
       </section>
+    </section>
 
-      <section class="panel character-detail-panel" data-character-talents hidden aria-labelledby="talents-heading">
-        <div class="character-section-heading">
-          <div>
-            <p class="eyebrow">Build</p>
-            <h2 id="talents-heading">Talents</h2>
-          </div>
-          <span class="character-history-count" data-talent-summary></span>
+    <section class="panel character-detail-panel" data-profile-panel="talents" hidden aria-labelledby="talents-heading">
+      <div class="character-section-heading">
+        <div>
+          <p class="eyebrow">Build</p>
+          <h2 id="talents-heading">Talents</h2>
         </div>
-        <div class="character-talent-list" data-talent-list></div>
-      </section>
+        <span class="character-history-count" data-talent-summary></span>
+      </div>
+      <div class="character-talent-builds" data-talent-builds hidden role="group" aria-label="Talent builds"></div>
+      <div class="character-talent-list" data-talent-list></div>
+    </section>
 
-      <section class="panel character-detail-panel" data-character-professions hidden aria-labelledby="professions-heading">
-        <div class="character-section-heading">
-          <div>
-            <p class="eyebrow">Skills</p>
-            <h2 id="professions-heading">Professions</h2>
-          </div>
-          <a class="overview-text-link" href="/crafting">Guild directory</a>
+    <section class="panel character-detail-panel" data-profile-panel="professions" hidden aria-labelledby="professions-heading">
+      <div class="character-section-heading">
+        <div>
+          <p class="eyebrow">Skills</p>
+          <h2 id="professions-heading">Professions</h2>
         </div>
-        <div class="character-profession-list" data-profession-list></div>
-      </section>
+        <a class="overview-text-link" href="/crafting">Guild directory</a>
+      </div>
+      <div class="character-profession-list" data-profession-list></div>
+    </section>
 
-      <section class="panel character-detail-panel" aria-labelledby="reputation-heading">
-        <div class="character-section-heading">
-          <div>
-            <p class="eyebrow">Reputation</p>
-            <h2 id="reputation-heading">Highest standings</h2>
-          </div>
+    <section class="panel character-detail-panel" data-profile-panel="reputation" hidden aria-labelledby="reputation-heading">
+      <div class="character-section-heading">
+        <div>
+          <p class="eyebrow">Reputation</p>
+          <h2 id="reputation-heading">Highest standings</h2>
         </div>
-        <div class="character-reputation-list" data-character-reputations></div>
-      </section>
-    </div>
+      </div>
+      <div class="character-reputation-list" data-character-reputations></div>
+    </section>
   </div>
 </Layout>
 
 <script>
+  import type { ForeverTalentBuild, ForeverTalentTree } from "../../../../functions/_shared/forever-api";
+
   type EquipmentItem = {
     id: number;
     slot: string;
@@ -199,12 +198,8 @@ import PageHeader from "../../../components/PageHeader.astro";
         active: boolean;
       }>;
     }>;
-    talentTrees?: Array<{
-      id: number | null;
-      name: string;
-      spentPoints: number;
-      talents: Array<{ id: number | null; name: string; rank: number }>;
-    }>;
+    talentTrees?: ForeverTalentTree[];
+    talentBuilds?: ForeverTalentBuild[];
     professions?: Array<{
       id: number | null;
       name: string;
@@ -309,6 +304,31 @@ import PageHeader from "../../../components/PageHeader.astro";
   const rightEquipment = document.querySelector<HTMLElement>("[data-equipment-right]");
   const weaponEquipment = document.querySelector<HTMLElement>("[data-equipment-weapons]");
   const historyList = document.querySelector<HTMLOListElement>("[data-history-list]");
+  const profileLinks = [...document.querySelectorAll<HTMLAnchorElement>("[data-profile-tab]")];
+  const profilePanels = [...document.querySelectorAll<HTMLElement>("[data-profile-panel]")];
+
+  const showProfileTab = () => {
+    const requested = new URLSearchParams(window.location.search).get("tab");
+    const selected = profileLinks.some((link) => link.dataset.profileTab === requested) ? requested : "gear";
+    for (const panel of profilePanels) panel.hidden = panel.dataset.profilePanel !== selected;
+    for (const link of profileLinks) {
+      if (link.dataset.profileTab === selected) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+  };
+
+  for (const link of profileLinks) {
+    link.addEventListener("click", (event) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      if (link.getAttribute("aria-current") === "page") return;
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", link.dataset.profileTab ?? "gear");
+      window.history.pushState(null, "", url);
+      showProfileTab();
+    });
+  }
+  window.addEventListener("popstate", showProfileTab);
 
   const setText = (selector: string, value: string | number) => {
     const element = document.querySelector<HTMLElement>(selector);
@@ -681,53 +701,85 @@ import PageHeader from "../../../components/PageHeader.astro";
   };
 
   const renderTalents = (payload: CharacterPayload) => {
-    const section = document.querySelector<HTMLElement>("[data-character-talents]");
     const list = document.querySelector<HTMLElement>("[data-talent-list]");
-    const trees = payload.talentTrees ?? [];
-
-    if (!section || !list) return;
-    list.replaceChildren();
-
-    if (!trees.length) {
-      section.hidden = true;
+    const choices = document.querySelector<HTMLElement>("[data-talent-builds]");
+    if (!list || !choices) return;
+    const builds = payload.talentBuilds?.length ? payload.talentBuilds
+      : payload.talentTrees?.length ? [{ active: true, trees: payload.talentTrees }] : [];
+    if (!builds.length) {
+      list.textContent = "Blizzard has not published any talents for this character yet.";
       return;
     }
 
-    setText("[data-talent-summary]", trees.map((tree) => tree.spentPoints).join(" / "));
-    for (const tree of trees) {
-      const card = document.createElement("article");
-      const heading = document.createElement("div");
-      const name = document.createElement("strong");
-      const points = document.createElement("span");
-      const talents = document.createElement("div");
-      card.className = "character-talent-card";
-      heading.className = "character-talent-heading";
-      name.textContent = tree.name;
-      points.textContent = `${tree.spentPoints} points`;
-      talents.className = "character-talent-chips";
-      for (const talent of tree.talents.slice(0, 12)) {
-        const chip = document.createElement("span");
-        chip.textContent = `${talent.name}${talent.rank > 1 ? ` ${talent.rank}` : ""}`;
-        talents.append(chip);
+    const selectBuild = (build: ForeverTalentBuild) => {
+      for (const [index, button] of buttons.entries()) button.setAttribute("aria-pressed", String(builds[index] === build));
+      list.replaceChildren();
+      const total = build.trees.reduce((sum, tree) => sum + tree.spentPoints, 0);
+      setText("[data-talent-summary]", `${build.trees.map((tree) => tree.spentPoints).join(" / ")} · ${total} points spent`);
+      for (const tree of build.trees) {
+        const card = document.createElement("article");
+        const heading = document.createElement("header");
+        const name = document.createElement("h3");
+        const points = document.createElement("span");
+        card.className = "character-talent-card";
+        heading.className = "character-talent-heading";
+        name.textContent = tree.name;
+        points.textContent = `${tree.spentPoints} ${tree.spentPoints === 1 ? "point" : "points"}`;
+        heading.append(name, points);
+        card.append(heading);
+        for (const talent of tree.talents) {
+          const row = document.createElement(talent.description ? "details" : "div");
+          const label = document.createElement(talent.description ? "summary" : "div");
+          const talentName = document.createElement("span");
+          row.className = "character-talent-row";
+          label.className = "character-talent-label";
+          talentName.textContent = talent.name;
+          label.append(talentName);
+          if (talent.rank != null) {
+            const rank = document.createElement("span");
+            rank.className = "character-talent-rank";
+            rank.textContent = `Rank ${talent.rank}`;
+            label.append(rank);
+          }
+          row.append(label);
+          if (talent.description) {
+            const description = document.createElement("p");
+            description.textContent = talent.description;
+            row.append(description);
+          }
+          card.append(row);
+        }
+        if (!tree.talents.length) {
+          const empty = document.createElement("p");
+          empty.className = "info-note";
+          empty.textContent = "No talents listed";
+          card.append(empty);
+        }
+        list.append(card);
       }
-      heading.append(name, points);
-      card.append(heading);
-      if (tree.talents.length) card.append(talents);
-      list.append(card);
-    }
-    section.hidden = false;
+    };
+    const buttons = builds.map((build) => {
+      const button = document.createElement("button");
+      const name = [...build.trees].sort((left, right) => right.spentPoints - left.spentPoints)[0]?.name;
+      button.type = "button";
+      button.textContent = `${name ?? "Build"} · ${build.trees.map((tree) => tree.spentPoints).join("/")}${build.active ? " · Active" : ""}`;
+      button.addEventListener("click", () => selectBuild(build));
+      return button;
+    });
+    choices.replaceChildren(...buttons);
+    choices.hidden = buttons.length < 2;
+    selectBuild(builds.find((build) => build.active) ?? builds[0]);
   };
 
   const renderProfessions = (payload: CharacterPayload) => {
-    const section = document.querySelector<HTMLElement>("[data-character-professions]");
     const list = document.querySelector<HTMLElement>("[data-profession-list]");
     const professions = payload.professions ?? [];
 
-    if (!section || !list) return;
+    if (!list) return;
     list.replaceChildren();
 
     if (!professions.length) {
-      section.hidden = true;
+      list.textContent = "Blizzard has not published any professions for this character yet.";
       return;
     }
 
@@ -755,7 +807,6 @@ import PageHeader from "../../../components/PageHeader.astro";
       row.append(heading, track);
       list.append(row);
     }
-    section.hidden = false;
   };
 
   const renderReputations = (payload: CharacterPayload) => {
@@ -795,9 +846,9 @@ import PageHeader from "../../../components/PageHeader.astro";
     setText("[data-character-name]", payload.character.name);
     setText(
       "[data-character-subtitle]",
-      `${payload.character.raceName} ${payload.character.className} · ${payload.character.specialization} · ${payload.character.role}`,
+      [`Level ${payload.character.level} ${payload.character.raceName} ${payload.character.className}`,
+        payload.character.specialization, payload.character.role].filter((value) => value && value !== "Unknown").join(" · "),
     );
-    setText("[data-character-level]", payload.character.level);
     setText("[data-character-equipped-ilvl]", payload.character.equippedItemLevel ?? "—");
     setText("[data-character-average-ilvl]", payload.character.averageItemLevel ?? "—");
     setText("[data-character-honorable-kills]", payload.pvp.honorableKills);
@@ -829,6 +880,7 @@ import PageHeader from "../../../components/PageHeader.astro";
     renderTalents(payload);
     renderProfessions(payload);
     renderReputations(payload);
+    showProfileTab();
     if (loading) loading.hidden = true;
     if (content) content.hidden = false;
   };
@@ -849,7 +901,7 @@ import PageHeader from "../../../components/PageHeader.astro";
     }
 
     try {
-      const response = await fetch(`/api/forever-character/${encodeURIComponent(slug)}?v=4`, {
+      const response = await fetch(`/api/forever-character/${encodeURIComponent(slug)}?v=5`, {
         headers: { Accept: "application/json" },
       });
       const payload = (await response.json()) as CharacterPayload | { ok?: false; message?: string };

@@ -434,7 +434,7 @@ const officialGuildUrl = "https://worldofwarcraft.blizzard.com/en-us/forever/us/
         throw new Error(failureMessage);
       }
 
-      members = payload.members;
+      members = [...payload.members].sort((left, right) => left.name.localeCompare(right.name));
       setText("[data-guild-name]", payload.guild.name);
       setText("[data-guild-meta]", `North America · ${payload.guild.faction}`);
       setText('[data-roster-stat="members"]', payload.summary.memberCount);

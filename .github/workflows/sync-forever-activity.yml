@@ -1,0 +1,31 @@
+name: Sync Might Forever guild activity
+
+on:
+  schedule:
+    - cron: "27 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: sync-might-forever-activity
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Refresh due character activity
+        run: |
+          node --input-type=module <<'JS'
+          const url = 'https://might-forever.pages.dev/api/forever-activity?refresh=1';
+          for (let batch = 0; batch < 200; batch += 1) {
+            const response = await fetch(url, { signal: AbortSignal.timeout(110_000) });
+            if (!response.ok) throw new Error(`Activity refresh returned HTTP ${response.status}`);
+            const result = await response.json();
+            if (!result.ok || !Number.isInteger(result.remaining)) throw new Error('Activity refresh returned an invalid response');
+            console.log(`Scanned ${result.scanned} characters. ${result.remaining} remain.`);
+            if (result.remaining === 0) process.exit(0);
+          }
+          throw new Error('Activity refresh exceeded its batch limit');
+          JS
