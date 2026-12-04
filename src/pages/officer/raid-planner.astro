@@ -157,6 +157,7 @@ import Layout from "../../layouts/Layout.astro";
 
 <script>
   import { getForeverRaidBuffCoverage, type ForeverRaidGroup } from "../../lib/foreverRaidBuffs";
+  import { optimizeRaidGroups } from "../../lib/raidGroupOptimizer";
   import {
     getRaidAvailabilityGrid, getRaidDayAvailability, getRaidSlotAvailability, getRaidStartTimes,
     raidAvailabilityLabels, raidSurveyDays,
@@ -470,27 +471,27 @@ import Layout from "../../layouts/Layout.astro";
 
   const autoArrange = (team: RaidTeam) => {
     if (saving || team.locked) return;
-    const ordered = [...team.assignments].sort((left, right) => {
-      const priority = (assignment: RaidAssignment) => isTankReady(assignment) ? 0 : isHealerReady(assignment) ? 1 : 2;
-      return priority(left) - priority(right) || left.characterSlug.localeCompare(right.characterSlug);
+    const candidates = team.assignments.flatMap((assignment) => {
+      const member = getMember(assignment.characterSlug);
+      return [{
+        id: assignment.characterSlug,
+        name: member?.name ?? assignment.characterSlug,
+        className: member?.className ?? "Unknown",
+        spec: assignment.assignedSpec,
+        assignedRole: assignment.assignedRole,
+        tankReady: isTankReady(assignment),
+        healerReady: isHealerReady(assignment),
+      }];
     });
-    const groups = groupNumbers.map((group) => ({ group, size: 0, tanks: 0, healers: 0 }));
-    for (const assignment of ordered) {
-      const candidates = groups.filter((entry) => entry.size < 5);
-      candidates.sort((left, right) => {
-        if (isTankReady(assignment) && left.tanks !== right.tanks) return left.tanks - right.tanks;
-        if (isHealerReady(assignment) && left.healers !== right.healers) return left.healers - right.healers;
-        return left.size - right.size || left.group - right.group;
-      });
-      const target = candidates[0];
-      if (!target) continue;
-      assignment.raidGroup = target.group;
-      assignment.subgroup = getSubgroup(target.group);
-      target.size += 1;
-      if (isTankReady(assignment)) target.tanks += 1;
-      if (isHealerReady(assignment)) target.healers += 1;
+    const optimized = optimizeRaidGroups(candidates);
+    for (const assignment of team.assignments) {
+      const group = optimized.groups.get(assignment.characterSlug);
+      if (!group) continue;
+      assignment.raidGroup = group;
+      assignment.subgroup = getSubgroup(group);
     }
     markDirty();
+    statusMessage = "Groups arranged for 10-man buffs, roles, and class/spec diversity. Save plan to keep this change.";
     render();
   };
 

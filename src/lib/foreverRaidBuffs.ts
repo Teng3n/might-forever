@@ -99,6 +99,41 @@ const describeSources = ({ providers, potential }: ReturnType<typeof findSources
   return parts.join(". ") || "No planned source";
 };
 
+const findSourceState = (players: readonly ForeverRaidBuffPlayer[], sources: readonly BuffSource[]) => {
+  const providers = new Set<string>();
+  let potential = false;
+  for (const player of players) {
+    for (const source of sources) {
+      if (normalize(player.className) !== normalize(source.className)) continue;
+      if (!source.specs || source.specs.some((spec) => normalize(spec) === normalize(player.spec))) providers.add(player.name);
+      else if (unknownSpec(player.spec)) potential = true;
+    }
+  }
+  return { count: providers.size, potential };
+};
+
+export const getForeverRaidBuffStates = (players: readonly ForeverRaidBuffPlayer[], groups: readonly ForeverRaidGroup[]) => {
+  const active = players.filter((player) => groups.includes(player.group));
+  return rules.map((rule) => {
+    if (rule.scope === "party") {
+      const coverage = groups.map((group) => findSourceState(active.filter((player) => player.group === group), rule.sources));
+      const covered = coverage.filter((entry) => entry.count > 0).length;
+      const needsSpec = coverage.some((entry) => entry.potential);
+      return {
+        scope: rule.scope,
+        state: groups.length > 0 && covered === groups.length ? "covered" : covered || needsSpec ? "partial" : "missing",
+      } as const;
+    }
+
+    const sources = findSourceState(active, rule.sources);
+    const available = sources.count > 0;
+    return {
+      scope: rule.scope,
+      state: available ? rule.singleProviderLabel && sources.count === 1 ? "partial" : "covered" : sources.potential ? "partial" : "missing",
+    } as const;
+  });
+};
+
 export const getForeverRaidBuffCoverage = (players: readonly ForeverRaidBuffPlayer[], groups: readonly ForeverRaidGroup[]) => {
   const active = players.filter((player) => groups.includes(player.group));
   return rules.map((rule) => {
