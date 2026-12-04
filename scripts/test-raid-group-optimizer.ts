@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { getForeverRaidBuffCoverage, getForeverRaidBuffStates } from "../src/lib/foreverRaidBuffs";
-import { optimizeRaidGroups, type RaidOptimizerCandidate } from "../src/lib/raidGroupOptimizer";
+import { optimizeRaidGroups, orderRaidGroupSlots, type RaidOptimizerCandidate } from "../src/lib/raidGroupOptimizer";
 
 const candidate = (
   id: string,
@@ -76,5 +76,18 @@ assert.deepEqual(
   getForeverRaidBuffStates(arrangedPlayers, [1, 2]).map(({ scope, state }) => ({ scope, state })),
   getForeverRaidBuffCoverage(arrangedPlayers, [1, 2]).map(({ scope, state }) => ({ scope, state })),
   "The optimizer's lightweight buff states should match the planner's detailed coverage states",
+);
+
+const orderedSlots = orderRaidGroupSlots([
+  candidate("dps", "Mage", "Fire"),
+  candidate("healer-b", "Druid", "Restoration", "Healer"),
+  candidate("tank", "Warrior", "Protection", "Tank"),
+  candidate("healer-a", "Priest", "Discipline", "Healer"),
+  candidate("offtank", "Paladin", "Retribution", "Melee DPS", { tankReady: true }),
+]);
+assert.deepEqual(
+  orderedSlots.map((player) => player.id),
+  ["tank", "healer-a", "healer-b", "offtank", "dps"],
+  "Raid groups should show one tank first, two healers next, then the remaining players",
 );
 console.log("raid group optimizer tests passed");

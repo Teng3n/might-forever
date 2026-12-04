@@ -157,7 +157,7 @@ import Layout from "../../layouts/Layout.astro";
 
 <script>
   import { getForeverRaidBuffCoverage, type ForeverRaidGroup } from "../../lib/foreverRaidBuffs";
-  import { optimizeRaidGroups } from "../../lib/raidGroupOptimizer";
+  import { optimizeRaidGroups, orderRaidGroupSlots } from "../../lib/raidGroupOptimizer";
   import {
     getRaidAvailabilityGrid, getRaidDayAvailability, getRaidSlotAvailability, getRaidStartTimes,
     raidAvailabilityLabels, raidSurveyDays,
@@ -920,7 +920,14 @@ import Layout from "../../layouts/Layout.astro";
 
     groups.className = "raid-frame-group-grid";
     for (const group of groupNumbers) {
-      const assignments = team.assignments.filter((assignment) => assignment.raidGroup === group);
+      const groupAssignments = team.assignments.filter((assignment) => assignment.raidGroup === group);
+      const assignmentsBySlug = new Map(groupAssignments.map((assignment) => [assignment.characterSlug, assignment]));
+      const assignments = orderRaidGroupSlots(groupAssignments.map((assignment) => ({
+        id: assignment.characterSlug,
+        assignedRole: assignment.assignedRole,
+        tankReady: isTankReady(assignment),
+        healerReady: isHealerReady(assignment),
+      }))).flatMap((candidate) => assignmentsBySlug.get(candidate.id) ?? []);
       const groupCard = document.createElement("section");
       const groupHeader = document.createElement("header");
       const groupTitle = document.createElement("strong");
