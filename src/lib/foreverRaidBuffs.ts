@@ -53,6 +53,10 @@ const rules: readonly BuffRule[] = [
   { name: "Dark Inspiration", scope: "party", sources: [shadowSource("Dark Inspiration")], note: "Shadow Priest talent that grants Spirit to the caster’s party." },
   { name: "Blood Pact", scope: "party", sources: [classSource("Warlock", "Blood Pact")], note: "Party Stamina while the Warlock uses an Imp." },
   {
+    name: "Sunder Armor", scope: "debuff", sources: [classSource("Warrior", "Sunder Armor")],
+    note: "Keep a Warrior in each 10-player raid when possible so both groups can maintain the armor reduction.",
+  },
+  {
     name: "Curse of Recklessness", scope: "debuff", singleProviderLabel: "Choose one curse",
     sources: [classSource("Warlock", "Curse of Recklessness")],
     note: "Lowers the target’s armor and prevents it from fleeing or reacting to Fear or Horror. One Curse per Warlock per target, so keeping Recklessness and Elements on the same boss takes two Warlocks.",

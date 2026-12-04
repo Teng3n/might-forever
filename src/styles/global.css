@@ -7017,9 +7017,66 @@ summary.character-talent-label > span:first-child::before {
   color: #e3bc61;
 }
 
-.raid-frame-group-grid {
+.raid-frame-ten-man-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.raid-frame-ten-man {
+  min-width: 0;
+  border: 1px solid #30394b;
+  border-radius: 4px;
+  padding: 8px;
+  background: rgba(8, 11, 17, 0.72);
+}
+
+.raid-frame-ten-man.is-split-a {
+  border-color: rgba(73, 111, 167, 0.72);
+  box-shadow: inset 0 3px 0 #496fa7;
+}
+
+.raid-frame-ten-man.is-split-b {
+  border-color: rgba(118, 85, 156, 0.72);
+  box-shadow: inset 0 3px 0 #76559c;
+}
+
+.raid-frame-ten-man-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: end;
+  min-height: 54px;
+  padding: 6px 4px 10px;
+}
+
+.raid-frame-ten-man-title {
+  display: grid;
+  gap: 2px;
+}
+
+.raid-frame-ten-man-title span {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.raid-frame-ten-man-title strong {
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.raid-frame-ten-man-header > span {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-align: right;
+}
+
+.raid-frame-ten-man-groups {
+  display: grid;
   gap: 8px;
 }
 
@@ -7479,7 +7536,7 @@ summary.character-talent-label > span:first-child::before {
 
 @media (max-width: 640px) {
   .raid-team-switcher,
-  .raid-frame-group-grid,
+  .raid-frame-ten-man-grid,
   .raid-member-inspector-controls {
     grid-template-columns: 1fr;
   }

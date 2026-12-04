@@ -481,6 +481,8 @@ import Layout from "../../layouts/Layout.astro";
         assignedRole: assignment.assignedRole,
         tankReady: isTankReady(assignment),
         healerReady: isHealerReady(assignment),
+        offspecTank: assignment.offspecTank,
+        currentGroup: assignment.raidGroup,
       }];
     });
     const optimized = optimizeRaidGroups(candidates);
@@ -491,7 +493,7 @@ import Layout from "../../layouts/Layout.astro";
       assignment.subgroup = getSubgroup(group);
     }
     markDirty();
-    statusMessage = "Groups arranged for 10-man buffs, roles, and class/spec diversity. Save plan to keep this change.";
+    statusMessage = "10-mans arranged by main tank, off-tank, healers, class/spec diversity, then buff coverage. Save plan to keep this change.";
     render();
   };
 
@@ -918,32 +920,60 @@ import Layout from "../../layouts/Layout.astro";
       createRoleMetric("10B tanks", splitB.filter(isTankReady).length, 2),
     );
 
-    groups.className = "raid-frame-group-grid";
-    for (const group of groupNumbers) {
-      const groupAssignments = team.assignments.filter((assignment) => assignment.raidGroup === group);
-      const assignmentsBySlug = new Map(groupAssignments.map((assignment) => [assignment.characterSlug, assignment]));
-      const assignments = orderRaidGroupSlots(groupAssignments.map((assignment) => ({
-        id: assignment.characterSlug,
-        assignedRole: assignment.assignedRole,
-        tankReady: isTankReady(assignment),
-        healerReady: isHealerReady(assignment),
-      }))).flatMap((candidate) => assignmentsBySlug.get(candidate.id) ?? []);
-      const groupCard = document.createElement("section");
-      const groupHeader = document.createElement("header");
-      const groupTitle = document.createElement("strong");
-      const groupMeta = document.createElement("span");
-      const slots = document.createElement("div");
-      groupCard.className = `raid-frame-group ${group <= 2 ? "is-split-a" : "is-split-b"}`;
-      groupHeader.className = "raid-frame-group-header";
-      groupTitle.textContent = `Group ${group}`;
-      groupMeta.textContent = `${assignments.length}/5 · ${assignments.filter(isTankReady).length}T · ${assignments.filter(isHealerReady).length}H`;
-      slots.className = "raid-frame-group-slots";
-      groupHeader.append(groupTitle, groupMeta);
-      for (let slot = 0; slot < 5; slot += 1) slots.append(renderSlot(team, group, assignments[slot]));
-      groupCard.addEventListener("dragover", (event) => { if (!team.locked && draggedSlug && assignments.length < 5) event.preventDefault(); });
-      groupCard.addEventListener("drop", (event) => { event.preventDefault(); if (draggedSlug) moveToGroup(draggedSlug, team.id, group); });
-      groupCard.append(groupHeader, slots);
-      groups.append(groupCard);
+    groups.className = "raid-frame-ten-man-grid";
+    const tenManColumns = [
+      { id: "A", groups: [1, 2] as RaidGroup[] },
+      { id: "B", groups: [3, 4] as RaidGroup[] },
+    ] as const;
+    for (const tenMan of tenManColumns) {
+      const splitAssignments = team.assignments.filter((assignment) => tenMan.groups.includes(assignment.raidGroup));
+      const splitColumn = document.createElement("section");
+      const splitHeader = document.createElement("header");
+      const splitTitleWrap = document.createElement("div");
+      const splitKicker = document.createElement("span");
+      const splitTitle = document.createElement("strong");
+      const splitMeta = document.createElement("span");
+      const groupStack = document.createElement("div");
+      splitColumn.className = `raid-frame-ten-man is-split-${tenMan.id.toLowerCase()}`;
+      splitHeader.className = "raid-frame-ten-man-header";
+      splitTitleWrap.className = "raid-frame-ten-man-title";
+      splitKicker.textContent = `Groups ${tenMan.groups.join("–")}`;
+      splitTitle.textContent = `10-Man ${tenMan.id}`;
+      splitTitle.id = `${team.id}-ten-man-${tenMan.id.toLowerCase()}`;
+      splitMeta.textContent = `${splitAssignments.length}/10 · ${splitAssignments.filter((assignment) => assignment.assignedRole === "Tank").length} MT · ${splitAssignments.filter((assignment) => assignment.assignedRole !== "Tank" && assignment.offspecTank).length} OT · ${splitAssignments.filter((assignment) => assignment.assignedRole === "Healer").length} H`;
+      splitColumn.setAttribute("aria-labelledby", splitTitle.id);
+      splitTitleWrap.append(splitKicker, splitTitle);
+      splitHeader.append(splitTitleWrap, splitMeta);
+      groupStack.className = "raid-frame-ten-man-groups";
+
+      for (const group of tenMan.groups) {
+        const groupAssignments = team.assignments.filter((assignment) => assignment.raidGroup === group);
+        const assignmentsBySlug = new Map(groupAssignments.map((assignment) => [assignment.characterSlug, assignment]));
+        const assignments = orderRaidGroupSlots(groupAssignments.map((assignment) => ({
+          id: assignment.characterSlug,
+          assignedRole: assignment.assignedRole,
+          tankReady: isTankReady(assignment),
+          healerReady: isHealerReady(assignment),
+        }))).flatMap((candidate) => assignmentsBySlug.get(candidate.id) ?? []);
+        const groupCard = document.createElement("section");
+        const groupHeader = document.createElement("header");
+        const groupTitle = document.createElement("strong");
+        const groupMeta = document.createElement("span");
+        const slots = document.createElement("div");
+        groupCard.className = `raid-frame-group is-split-${tenMan.id.toLowerCase()}`;
+        groupHeader.className = "raid-frame-group-header";
+        groupTitle.textContent = `Group ${group}`;
+        groupMeta.textContent = `${assignments.length}/5 · ${assignments.filter(isTankReady).length}T · ${assignments.filter(isHealerReady).length}H`;
+        slots.className = "raid-frame-group-slots";
+        groupHeader.append(groupTitle, groupMeta);
+        for (let slot = 0; slot < 5; slot += 1) slots.append(renderSlot(team, group, assignments[slot]));
+        groupCard.addEventListener("dragover", (event) => { if (!team.locked && draggedSlug && assignments.length < 5) event.preventDefault(); });
+        groupCard.addEventListener("drop", (event) => { event.preventDefault(); if (draggedSlug) moveToGroup(draggedSlug, team.id, group); });
+        groupCard.append(groupHeader, slots);
+        groupStack.append(groupCard);
+      }
+      splitColumn.append(splitHeader, groupStack);
+      groups.append(splitColumn);
     }
     board.append(header, readiness, groups);
   };

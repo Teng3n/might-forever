@@ -7,7 +7,7 @@ const candidate = (
   className: string,
   spec: string,
   assignedRole: RaidOptimizerCandidate["assignedRole"] = "Ranged DPS",
-  readiness: Partial<Pick<RaidOptimizerCandidate, "tankReady" | "healerReady">> = {},
+  readiness: Partial<Pick<RaidOptimizerCandidate, "tankReady" | "healerReady" | "offspecTank" | "currentGroup">> = {},
 ): RaidOptimizerCandidate => ({
   id,
   name: id,
@@ -16,21 +16,23 @@ const candidate = (
   assignedRole,
   tankReady: assignedRole === "Tank" || Boolean(readiness.tankReady),
   healerReady: assignedRole === "Healer" || Boolean(readiness.healerReady),
+  offspecTank: Boolean(readiness.offspecTank ?? (assignedRole !== "Tank" && readiness.tankReady)),
+  currentGroup: readiness.currentGroup ?? 1,
 });
 
 const roster: RaidOptimizerCandidate[] = [
-  candidate("tank-paladin", "Paladin", "Protection", "Tank"),
-  candidate("tank-warrior", "Warrior", "Protection", "Tank"),
-  candidate("offtank-druid", "Druid", "Feral Combat", "Melee DPS", { tankReady: true }),
-  candidate("offtank-paladin", "Paladin", "Retribution", "Melee DPS", { tankReady: true }),
-  candidate("healer-priest-a", "Priest", "Discipline", "Healer"),
-  candidate("healer-priest-b", "Priest", "Holy", "Healer"),
-  candidate("healer-druid-a", "Druid", "Restoration", "Healer"),
-  candidate("healer-druid-b", "Druid", "Restoration", "Healer"),
+  candidate("tank-paladin", "Paladin", "Protection", "Tank", { currentGroup: 1 }),
+  candidate("tank-warrior", "Warrior", "Protection", "Tank", { currentGroup: 3 }),
+  candidate("offtank-druid", "Druid", "Feral Combat", "Melee DPS", { tankReady: true, currentGroup: 1 }),
+  candidate("offtank-paladin", "Paladin", "Retribution", "Melee DPS", { tankReady: true, currentGroup: 3 }),
+  candidate("healer-priest-a", "Priest", "Discipline", "Healer", { currentGroup: 1 }),
+  candidate("healer-priest-b", "Priest", "Holy", "Healer", { currentGroup: 3 }),
+  candidate("healer-druid-a", "Druid", "Restoration", "Healer", { currentGroup: 1 }),
+  candidate("healer-druid-b", "Druid", "Restoration", "Healer", { currentGroup: 3 }),
   candidate("mage-a", "Mage", "Fire"),
   candidate("mage-b", "Mage", "Fire"),
   candidate("hunter-a", "Hunter", "Marksmanship"),
-  candidate("hunter-b", "Hunter", "Survival"),
+  candidate("warrior-dps", "Warrior", "Arms", "Melee DPS"),
   candidate("shaman-a", "Shaman", "Elemental Combat"),
   candidate("shaman-b", "Shaman", "Enhancement", "Melee DPS"),
   candidate("warlock-a", "Warlock", "Affliction"),
@@ -58,13 +60,20 @@ for (const split of [[1, 2], [3, 4]] as const) {
   assert.equal(countClass(players, "Mage"), 1, "Duplicate Fire Mages should be split between 10-mans");
   assert.equal(countClass(players, "Shaman"), 1, "Shamans should be split for raid buff coverage");
   assert.equal(countClass(players, "Warlock"), 1, "Warlocks should be split for debuff and Healthstone coverage");
-  assert.equal(countClass(players, "Hunter"), 1, "Hunters should be split for utility coverage");
+  assert.equal(countClass(players, "Warrior"), 1, "Warriors should be split for Sunder Armor coverage");
+  assert.equal(players.filter((player) => player.className === "Druid" && player.spec === "Balance").length, 1,
+    "Duplicate Balance Druids should be split between 10-mans");
   assert.equal(players.filter((player) => player.assignedRole === "Tank").length, 1, "Main tanks should be balanced");
-  assert.equal(players.filter((player) => player.tankReady).length, 2, "Each 10-man should have two tank-ready players");
+  assert.equal(players.filter((player) => player.offspecTank).length, 1, "Each 10-man should have one off-spec tank");
+  assert.equal(players.filter((player) => player.tankReady).length, 2, "Each 10-man should have a main tank and an off-spec tank");
   assert.equal(players.filter((player) => player.assignedRole === "Healer").length, 2, "Each 10-man should have two healers");
 }
 
 assert.equal(result.groups.size, roster.length, "Every player should receive a group");
+assert.ok(membersIn([1, 2]).some((player) => player.id === "tank-paladin"), "The saved 10-man A main tank should stay in 10-man A on an otherwise equal split");
+assert.ok(membersIn([1, 2]).some((player) => player.id === "offtank-druid"), "The saved 10-man A off-tank should stay in 10-man A on an otherwise equal split");
+assert.ok(membersIn([3, 4]).some((player) => player.id === "tank-warrior"), "The saved 10-man B main tank should stay in 10-man B on an otherwise equal split");
+assert.ok(membersIn([3, 4]).some((player) => player.id === "offtank-paladin"), "The saved 10-man B off-tank should stay in 10-man B on an otherwise equal split");
 
 const arrangedPlayers = roster.map((player) => ({
   name: player.name,
@@ -77,6 +86,13 @@ assert.deepEqual(
   getForeverRaidBuffCoverage(arrangedPlayers, [1, 2]).map(({ scope, state }) => ({ scope, state })),
   "The optimizer's lightweight buff states should match the planner's detailed coverage states",
 );
+for (const split of [[1, 2], [3, 4]] as const) {
+  assert.equal(
+    getForeverRaidBuffCoverage(arrangedPlayers, split).find((entry) => entry.name === "Sunder Armor")?.state,
+    "covered",
+    "Each 10-man should have a Warrior available for Sunder Armor when two Warriors are planned",
+  );
+}
 
 const orderedSlots = orderRaidGroupSlots([
   candidate("dps", "Mage", "Fire"),

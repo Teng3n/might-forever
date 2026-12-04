@@ -14,6 +14,8 @@ export type RaidOptimizerCandidate = {
   assignedRole: RaidOptimizerRole;
   tankReady: boolean;
   healerReady: boolean;
+  offspecTank: boolean;
+  currentGroup: ForeverRaidGroup;
 };
 
 export type RaidGroupOptimization = {
@@ -33,95 +35,130 @@ const duplicateCount = (values: readonly string[]) => {
   return [...counts.values()].reduce((total, count) => total + Math.max(0, count - 1), 0);
 };
 
-const coveragePenalty = (
-  candidates: Split,
-  group: ForeverRaidGroup,
-  scopes: readonly ("raid" | "party" | "debuff" | "utility")[],
+type OptimizationScore = readonly number[];
+
+const compareScores = (left: OptimizationScore, right: OptimizationScore) => {
+  const length = Math.max(left.length, right.length);
+  for (let index = 0; index < length; index += 1) {
+    const difference = (left[index] ?? 0) - (right[index] ?? 0);
+    if (difference) return difference;
+  }
+  return 0;
+};
+
+const countWhere = (candidates: Split, predicate: (candidate: RaidOptimizerCandidate) => boolean) =>
+  candidates.filter(predicate).length;
+
+const roleImbalance = (left: Split, right: Split, predicate: (candidate: RaidOptimizerCandidate) => boolean) =>
+  Math.abs(countWhere(left, predicate) - countWhere(right, predicate));
+
+const separationScore = (
+  left: Split,
+  right: Split,
+  getValue: (candidate: RaidOptimizerCandidate) => string,
 ) => {
-  const players: ForeverRaidBuffPlayer[] = candidates.map((candidate) => ({
-    name: candidate.name,
-    className: candidate.className,
-    spec: candidate.spec,
-    group,
-  }));
-  const weights = {
-    raid: { missing: 260, partial: 85 },
-    party: { missing: 120, partial: 100 },
-    debuff: { missing: 220, partial: 60 },
-    utility: { missing: 90, partial: 30 },
-  } as const;
-
-  return getForeverRaidBuffStates(players, [group])
-    .filter((entry) => scopes.includes(entry.scope))
-    .reduce((total, entry) => total + (entry.state === "covered" ? 0 : weights[entry.scope][entry.state]), 0);
-};
-
-const diversityPenalty = (candidates: Split, party = false) => {
-  const duplicateClasses = duplicateCount(candidates.map((candidate) => normalize(candidate.className)));
-  const duplicateSpecs = duplicateCount(candidates
-    .filter((candidate) => knownSpec(candidate.spec))
-    .map((candidate) => `${normalize(candidate.className)}:${normalize(candidate.spec)}`));
-  const healers = candidates.filter((candidate) => candidate.assignedRole === "Healer");
-  const healerClassCounts = new Map<string, number>();
-  for (const healer of healers) {
-    const className = normalize(healer.className);
-    healerClassCounts.set(className, (healerClassCounts.get(className) ?? 0) + 1);
+  const leftValues = left.map(getValue).filter(Boolean);
+  const rightValues = right.map(getValue).filter(Boolean);
+  const totals = new Map<string, number>();
+  const leftCounts = new Map<string, number>();
+  const rightCounts = new Map<string, number>();
+  for (const value of leftValues) {
+    totals.set(value, (totals.get(value) ?? 0) + 1);
+    leftCounts.set(value, (leftCounts.get(value) ?? 0) + 1);
+  }
+  for (const value of rightValues) {
+    totals.set(value, (totals.get(value) ?? 0) + 1);
+    rightCounts.set(value, (rightCounts.get(value) ?? 0) + 1);
   }
 
-  let healerPenalty = 0;
-  for (const [className, count] of healerClassCounts) {
-    const duplicates = Math.max(0, count - 1);
-    if (!duplicates) continue;
-    healerPenalty += duplicates * (className === "priest" || className === "druid" ? 900 : 600);
+  let stranded = 0;
+  let imbalance = 0;
+  for (const [value, total] of totals) {
+    if (total < 2) continue;
+    const leftCount = leftCounts.get(value) ?? 0;
+    const rightCount = rightCounts.get(value) ?? 0;
+    if (!leftCount || !rightCount) stranded += 1;
+    imbalance += Math.abs(leftCount - rightCount);
   }
-
-  return duplicateClasses * (party ? 18 : 110)
-    + duplicateSpecs * (party ? 45 : 260)
-    + (party ? healerPenalty * 0.2 : healerPenalty);
+  return [stranded, imbalance, duplicateCount(leftValues) + duplicateCount(rightValues)] as const;
 };
 
-const balancedCountPenalty = (count: number, total: number, weight: number) => {
-  const low = Math.floor(total / 2);
-  const high = Math.ceil(total / 2);
-  return Math.min(Math.abs(count - low), Math.abs(count - high)) * weight;
+const healerDiversityScore = (left: Split, right: Split) => {
+  const healerClasses = (candidates: Split) => candidates
+    .filter((candidate) => candidate.assignedRole === "Healer")
+    .map((candidate) => normalize(candidate.className));
+  const healerSpecs = (candidates: Split) => candidates
+    .filter((candidate) => candidate.assignedRole === "Healer" && knownSpec(candidate.spec))
+    .map((candidate) => `${normalize(candidate.className)}:${normalize(candidate.spec)}`);
+  const leftClasses = healerClasses(left);
+  const rightClasses = healerClasses(right);
+  const explicitDuplicates = [...leftClasses, ...rightClasses]
+    .filter((className) => className === "priest" || className === "druid")
+    .length
+    - new Set(leftClasses.filter((className) => className === "priest" || className === "druid")).size
+    - new Set(rightClasses.filter((className) => className === "priest" || className === "druid")).size;
+  return [
+    Math.max(0, explicitDuplicates),
+    duplicateCount(leftClasses) + duplicateCount(rightClasses),
+    duplicateCount(healerSpecs(left)) + duplicateCount(healerSpecs(right)),
+  ] as const;
 };
 
-const rolePenalty = (left: Split, right: Split, all: Split) => {
-  const count = (candidates: Split, predicate: (candidate: RaidOptimizerCandidate) => boolean) =>
-    candidates.filter(predicate).length;
-  const mainTanks = (candidate: RaidOptimizerCandidate) => candidate.assignedRole === "Tank";
-  const mainHealers = (candidate: RaidOptimizerCandidate) => candidate.assignedRole === "Healer";
+const coverageDeficitScore = (left: Split, right: Split) => {
+  const statesFor = (candidates: Split, group: ForeverRaidGroup) => getForeverRaidBuffStates(
+    candidates.map((candidate) => ({
+      name: candidate.name,
+      className: candidate.className,
+      spec: candidate.spec,
+      group,
+    })),
+    [group],
+  ).filter((entry) => entry.scope !== "party");
+  const states = [...statesFor(left, 1), ...statesFor(right, 3)];
+  const count = (scope: "raid" | "debuff" | "utility", state: "missing" | "partial") =>
+    states.filter((entry) => entry.scope === scope && entry.state === state).length;
+  return [
+    count("raid", "missing"),
+    count("debuff", "missing"),
+    count("utility", "missing"),
+    count("raid", "partial"),
+    count("debuff", "partial"),
+    count("utility", "partial"),
+  ] as const;
+};
+
+const splitMovement = (left: Split, right: Split) =>
+  countWhere(left, (candidate) => candidate.currentGroup >= 3)
+  + countWhere(right, (candidate) => candidate.currentGroup <= 2);
+
+const scoreSplitPair = (left: Split, right: Split): OptimizationScore => {
+  const mainTank = (candidate: RaidOptimizerCandidate) => candidate.assignedRole === "Tank";
+  const offTank = (candidate: RaidOptimizerCandidate) => candidate.assignedRole !== "Tank" && candidate.offspecTank;
+  const mainHealer = (candidate: RaidOptimizerCandidate) => candidate.assignedRole === "Healer";
   const tankReady = (candidate: RaidOptimizerCandidate) => candidate.tankReady;
   const healerReady = (candidate: RaidOptimizerCandidate) => candidate.healerReady;
-  const totalMainTanks = count(all, mainTanks);
-  const totalMainHealers = count(all, mainHealers);
-  const totalTankReady = count(all, tankReady);
-  const totalHealerReady = count(all, healerReady);
+  const classScore = separationScore(left, right, (candidate) => normalize(candidate.className));
+  const specScore = separationScore(left, right, (candidate) => knownSpec(candidate.spec)
+    ? `${normalize(candidate.className)}:${normalize(candidate.spec)}`
+    : "");
 
-  let penalty = 0;
-  for (const split of [left, right]) {
-    const splitMainTanks = count(split, mainTanks);
-    const splitMainHealers = count(split, mainHealers);
-    const splitTankReady = count(split, tankReady);
-    const splitHealerReady = count(split, healerReady);
-    penalty += balancedCountPenalty(splitMainTanks, totalMainTanks, 900);
-    penalty += balancedCountPenalty(splitMainHealers, totalMainHealers, 800);
-    penalty += balancedCountPenalty(splitTankReady, totalTankReady, 280);
-    penalty += balancedCountPenalty(splitHealerReady, totalHealerReady, 220);
-    if (totalTankReady >= 2 && splitTankReady === 0) penalty += 1_500;
-    if (totalTankReady >= 4 && splitTankReady < 2) penalty += (2 - splitTankReady) * 700;
-    if (totalHealerReady >= 2 && splitHealerReady === 0) penalty += 1_000;
-    if (totalHealerReady >= 4 && splitHealerReady < 2) penalty += (2 - splitHealerReady) * 600;
-  }
-  return penalty;
+  return [
+    roleImbalance(left, right, mainTank),
+    roleImbalance(left, right, offTank),
+    roleImbalance(left, right, mainHealer),
+    roleImbalance(left, right, tankReady),
+    roleImbalance(left, right, healerReady),
+    ...healerDiversityScore(left, right),
+    classScore[0],
+    specScore[0],
+    classScore[1],
+    specScore[1],
+    classScore[2],
+    specScore[2],
+    ...coverageDeficitScore(left, right),
+    splitMovement(left, right),
+  ];
 };
-
-const scoreSplitPair = (left: Split, right: Split, all: Split) =>
-  diversityPenalty(left)
-  + diversityPenalty(right)
-  + coveragePenalty(left, 1, ["raid", "debuff", "utility"])
-  + coveragePenalty(right, 3, ["raid", "debuff", "utility"])
-  + rolePenalty(left, right, all);
 
 const forEachCombination = (
   length: number,
@@ -149,17 +186,25 @@ const chooseBestSplit = (candidates: Split) => {
   if (candidates.length <= 1) return [candidates, []] as const;
   const leftSize = Math.ceil(candidates.length / 2);
   const requireFirst = candidates.length % 2 === 0 ? 0 : undefined;
-  let bestScore = Number.POSITIVE_INFINITY;
+  let bestScore: OptimizationScore | undefined;
   let bestLeft = new Set<number>();
 
   forEachCombination(candidates.length, leftSize, (indices) => {
     const selected = new Set(indices);
-    const left = candidates.filter((_, index) => selected.has(index));
-    const right = candidates.filter((_, index) => !selected.has(index));
-    const score = scoreSplitPair(left, right, candidates);
-    if (score < bestScore) {
+    const initialLeft = candidates.filter((_, index) => selected.has(index));
+    const initialRight = candidates.filter((_, index) => !selected.has(index));
+    let left = initialLeft;
+    let score: OptimizationScore = scoreSplitPair(initialLeft, initialRight);
+    if (candidates.length % 2 === 0) {
+      const reversed = [...score.slice(0, -1), splitMovement(initialRight, initialLeft)];
+      if (compareScores(reversed, score) < 0) {
+        left = initialRight;
+        score = reversed;
+      }
+    }
+    if (!bestScore || compareScores(score, bestScore) < 0) {
       bestScore = score;
-      bestLeft = selected;
+      bestLeft = new Set(left.map((candidate) => candidates.indexOf(candidate)));
     }
   }, requireFirst);
 
@@ -175,22 +220,30 @@ const scorePartyPair = (
   leftGroup: ForeverRaidGroup,
   rightGroup: ForeverRaidGroup,
 ) => {
-  const count = (candidates: Split, predicate: (candidate: RaidOptimizerCandidate) => boolean) =>
-    candidates.filter(predicate).length;
-  const totalTanks = count([...left, ...right], (candidate) => candidate.tankReady);
-  const totalHealers = count([...left, ...right], (candidate) => candidate.healerReady);
-  const roleBalance = [left, right].reduce((penalty, party) => penalty
-    + balancedCountPenalty(count(party, (candidate) => candidate.tankReady), totalTanks, 70)
-    + balancedCountPenalty(count(party, (candidate) => candidate.healerReady), totalHealers, 55), 0);
+  const classScore = separationScore(left, right, (candidate) => normalize(candidate.className));
+  const specScore = separationScore(left, right, (candidate) => knownSpec(candidate.spec)
+    ? `${normalize(candidate.className)}:${normalize(candidate.spec)}`
+    : "");
   const players: ForeverRaidBuffPlayer[] = [
     ...left.map((candidate) => ({ name: candidate.name, className: candidate.className, spec: candidate.spec, group: leftGroup })),
     ...right.map((candidate) => ({ name: candidate.name, className: candidate.className, spec: candidate.spec, group: rightGroup })),
   ];
-  const partyCoverage = getForeverRaidBuffStates(players, [leftGroup, rightGroup])
-    .filter((entry) => entry.scope === "party")
-    .reduce((penalty, entry) => penalty + (entry.state === "covered" ? 0 : entry.state === "partial" ? 100 : 120), 0);
-
-  return diversityPenalty(left, true) + diversityPenalty(right, true) + roleBalance + partyCoverage;
+  const partyCoverage = getForeverRaidBuffStates(players, [leftGroup, rightGroup]).filter((entry) => entry.scope === "party");
+  return [
+    roleImbalance(left, right, (candidate) => candidate.tankReady),
+    roleImbalance(left, right, (candidate) => candidate.assignedRole === "Healer"),
+    roleImbalance(left, right, (candidate) => candidate.healerReady),
+    classScore[0],
+    specScore[0],
+    classScore[1],
+    specScore[1],
+    classScore[2],
+    specScore[2],
+    partyCoverage.filter((entry) => entry.state === "missing").length,
+    partyCoverage.filter((entry) => entry.state === "partial").length,
+    countWhere(left, (candidate) => candidate.currentGroup !== leftGroup)
+      + countWhere(right, (candidate) => candidate.currentGroup !== rightGroup),
+  ] as const;
 };
 
 const chooseBestParties = (
@@ -201,17 +254,27 @@ const chooseBestParties = (
   if (candidates.length <= 1) return [candidates, []] as const;
   const leftSize = Math.ceil(candidates.length / 2);
   const requireFirst = candidates.length % 2 === 0 ? 0 : undefined;
-  let bestScore = Number.POSITIVE_INFINITY;
+  let bestScore: OptimizationScore | undefined;
   let bestLeft = new Set<number>();
 
   forEachCombination(candidates.length, leftSize, (indices) => {
     const selected = new Set(indices);
-    const left = candidates.filter((_, index) => selected.has(index));
-    const right = candidates.filter((_, index) => !selected.has(index));
-    const score = scorePartyPair(left, right, leftGroup, rightGroup);
-    if (score < bestScore) {
+    const initialLeft = candidates.filter((_, index) => selected.has(index));
+    const initialRight = candidates.filter((_, index) => !selected.has(index));
+    let left = initialLeft;
+    let score: OptimizationScore = scorePartyPair(initialLeft, initialRight, leftGroup, rightGroup);
+    if (candidates.length % 2 === 0) {
+      const reversedMovement = countWhere(initialRight, (candidate) => candidate.currentGroup !== leftGroup)
+        + countWhere(initialLeft, (candidate) => candidate.currentGroup !== rightGroup);
+      const reversed = [...score.slice(0, -1), reversedMovement];
+      if (compareScores(reversed, score) < 0) {
+        left = initialRight;
+        score = reversed;
+      }
+    }
+    if (!bestScore || compareScores(score, bestScore) < 0) {
       bestScore = score;
-      bestLeft = selected;
+      bestLeft = new Set(left.map((candidate) => candidates.indexOf(candidate)));
     }
   }, requireFirst);
 
