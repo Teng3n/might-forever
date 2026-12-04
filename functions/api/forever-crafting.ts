@@ -18,7 +18,7 @@ interface CacheStorageWithDefault extends CacheStorage {
 const FRESH_CACHE_SECONDS = 6 * 60 * 60;
 const STALE_CACHE_SECONDS = 24 * 60 * 60;
 const BROWSER_CACHE_SECONDS = 15 * 60;
-const CACHE_VERSION = "v1";
+const CACHE_VERSION = "v2";
 
 const headers = {
   "Content-Type": "application/json; charset=utf-8",

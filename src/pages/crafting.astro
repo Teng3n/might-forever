@@ -170,7 +170,7 @@ import PageHeader from "../components/PageHeader.astro";
 
   const load = async () => {
     try {
-      const response = await fetch("/api/forever-crafting?v=1", { headers: { Accept: "application/json" } });
+      const response = await fetch("/api/forever-crafting?v=2", { headers: { Accept: "application/json" } });
       const payload = (await response.json()) as CraftingPayload | { ok?: false; message?: string };
       if (!response.ok || payload.ok !== true || !("crafters" in payload)) throw new Error("message" in payload ? payload.message : "Crafting data unavailable");
       crafters = payload.crafters;

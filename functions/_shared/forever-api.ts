@@ -220,18 +220,20 @@ const DEFAULT_LOCALE = "en_US";
 const DEFAULT_GUILD_SLUG = "might";
 const MAX_ROSTER_SIZE = 2_000;
 const LEVEL_CAP = 60;
-// Blizzard's roster API uses zero-based rank indexes. The in-game guild UI labels these Rank 1–9.
-const DEFAULT_GUILD_RANK_NAMES: ReadonlyArray<readonly [number, string]> = [
-  [0, "GM"],
-  [1, "Officer"],
-  [2, "Officer Alt"],
-  [3, "Raider"],
-  [4, "Raider Alt"],
-  [5, "Member"],
-  [6, "Trial"],
-  [7, "Muted"],
-  [8, "Friend"],
-];
+// Blizzard's roster API uses zero-based indexes for the in-game Rank 1–10 positions.
+const DEFAULT_GUILD_RANK_NAMES = [
+  "Chairman",
+  "Officer",
+  "Shadow Council",
+  "Officer Alt",
+  "Raider",
+  "Raider Alt",
+  "Member",
+  "Trial",
+  "Muted",
+  "Friend",
+] as const;
+const MAX_CRAFTING_GUILD_RANK = DEFAULT_GUILD_RANK_NAMES.indexOf("Trial");
 
 let tokenCache:
   | {
@@ -478,7 +480,7 @@ const getIndexNames = (value: unknown, key: string, locale: string) => {
 };
 
 const getRankNames = (value: string | undefined) => {
-  const names = new Map<number, string>(DEFAULT_GUILD_RANK_NAMES);
+  const names = new Map<number, string>(DEFAULT_GUILD_RANK_NAMES.map((name, rank) => [rank, name]));
 
   if (!value?.trim()) {
     return names;
@@ -1050,7 +1052,7 @@ export const getForeverRoster = async (env: ForeverApiEnv): Promise<ForeverRoste
 export const getForeverCraftingDirectory = async (env: ForeverApiEnv): Promise<ForeverCraftingPayload> => {
   const { payload, region, locale, profileNamespace, token } = await getForeverRosterBase(env);
   const eligibleMembers = payload.members
-    .filter((member) => member.level >= 10 && member.rank <= 6)
+    .filter((member) => member.level >= 10 && member.rank <= MAX_CRAFTING_GUILD_RANK)
     .slice(0, 120);
   const results = await mapWithConcurrency(eligibleMembers, 8, async (member) => {
     const professionData = await fetchOptionalApiJson(

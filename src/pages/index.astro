@@ -78,7 +78,7 @@ import PageHeader from "../components/PageHeader.astro";
   };
 
   const loadRoster = async () => {
-    const response = await fetch("/api/forever-roster?v=5", { headers: { Accept: "application/json" } });
+    const response = await fetch("/api/forever-roster?v=6", { headers: { Accept: "application/json" } });
     const payload = (await response.json()) as RosterPayload;
     if (!response.ok || payload.ok !== true) throw new Error("Roster unavailable");
 
