@@ -5400,6 +5400,15 @@ summary.character-talent-label > span:first-child::before {
   outline-offset: 7px;
 }
 
+.roster-composition-column[data-roster-class] {
+  cursor: pointer;
+}
+
+.roster-composition-column[aria-pressed="true"] .roster-composition-track {
+  outline: 1px solid var(--composition-color);
+  outline-offset: 3px;
+}
+
 .roster-composition-count {
   color: var(--text);
   font-size: 0.92rem;

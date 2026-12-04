@@ -1,5 +1,5 @@
 import type { ForeverCharacterItem, ForeverCharacterPayload } from "./forever-api";
-import { estimateEquippedItemLevel, readReportedItemLevel, resolveForeverItemLevel } from "./forever-item-levels";
+import { estimateEquippedItemLevel, isCombatEquipmentSlot, nonCombatSlots, readReportedItemLevel, resolveForeverItemLevel } from "./forever-item-levels";
 
 interface D1ResultMeta {
   last_row_id?: number;
@@ -71,6 +71,12 @@ interface EventRow {
 
 type SnapshotItem = Pick<ForeverCharacterItem, "id" | "slot" | "name" | "itemLevel" | "quality"> & { inventoryType?: string | null };
 
+// Tengen confirmed he already owned Adaptive Combat Assistant before the first tracked equip.
+const confirmedExistingTrinket = { characterId: 313853, itemId: 272437 };
+const gearEventFilter = `UPPER(REPLACE(REPLACE(TRIM(slot_type), ' ', '_'), '-', '_')) NOT IN (${nonCombatSlots.map(() => "?").join(", ")})
+  AND NOT (character_id = ? AND item_id = ?)`;
+const gearEventFilterValues = [...nonCombatSlots, confirmedExistingTrinket.characterId, confirmedExistingTrinket.itemId];
+
 export interface CharacterSnapshotInput {
   syncedAt: string;
   character: Pick<ForeverCharacterPayload["character"], "id" | "slug" | "equippedItemLevel" | "averageItemLevel">;
@@ -80,9 +86,14 @@ export interface CharacterSnapshotInput {
 
 const buildGearHash = (items: SnapshotItem[]) =>
   items
+    .filter((item) => isCombatEquipmentSlot(item.slot))
     .map((item) => `${item.slot}:${item.id}:${item.itemLevel ?? ""}`)
     .sort((left, right) => left.localeCompare(right))
     .join("|");
+
+const readCombatGearHash = (hash: string) => hash.split("|")
+  .filter((entry) => isCombatEquipmentSlot(entry.split(":", 1)[0] ?? ""))
+  .join("|");
 
 const prepareSnapshot = (
   db: D1Database,
@@ -175,11 +186,11 @@ const readHistory = async (db: D1Database, characterId: number): Promise<Charact
           slot_type,
           occurred_at
         FROM character_gear_events
-        WHERE character_id = ?
+        WHERE character_id = ? AND ${gearEventFilter}
         ORDER BY occurred_at DESC, id DESC
         LIMIT 50`,
       )
-      .bind(characterId)
+      .bind(characterId, ...gearEventFilterValues)
       .all<EventRow>(),
     db.prepare(`SELECT average_item_level, captured_at FROM character_snapshots
       WHERE character_id = ? AND average_item_level > 0 ORDER BY captured_at DESC, id DESC LIMIT 1`)
@@ -236,7 +247,7 @@ export const captureCharacterSnapshot = async (
   const honorableKills = payload.pvp?.honorableKills ?? latest?.honorable_kills ?? 0;
   const snapshotChanged =
     !latest ||
-    latest.gear_hash !== gearHash ||
+    readCombatGearHash(latest.gear_hash) !== gearHash ||
     latest.equipped_item_level !== payload.character.equippedItemLevel ||
     latest.average_item_level !== payload.character.averageItemLevel ||
     latest.honorable_kills !== honorableKills;
@@ -245,7 +256,7 @@ export const captureCharacterSnapshot = async (
   const knownResult = latest ? await db.prepare("SELECT item_id FROM character_items WHERE character_id = ?")
     .bind(payload.character.id).all<{ item_id: number }>() : null;
   const knownIds = new Set((knownResult?.results ?? []).map((row) => row.item_id));
-  const newItems = payload.equipment.filter((item) => !knownIds.has(item.id));
+  const newItems = payload.equipment.filter((item) => isCombatEquipmentSlot(item.slot) && !knownIds.has(item.id));
   await db.batch([
     prepareSnapshot(db, payload, gearHash, !latest, honorableKills),
     ...prepareFirstSeenItems(db, payload, gearHash, newItems, !latest),
@@ -297,10 +308,12 @@ export const readRecentGuildGearEvents = async (db: D1Database, characterIds: re
         occurred_at
       FROM character_gear_events
       WHERE character_id IN (SELECT value FROM json_each(?))
+        AND ${gearEventFilter}
+        AND UPPER(TRIM(quality)) NOT IN ('POOR', 'COMMON')
       ORDER BY occurred_at DESC, id DESC
       LIMIT ?`,
     )
-    .bind(JSON.stringify(characterIds), Math.max(1, Math.min(limit, 50)))
+    .bind(JSON.stringify(characterIds), ...gearEventFilterValues, Math.max(1, Math.min(limit, 50)))
     .all<{
       id: number;
       character_id: number;

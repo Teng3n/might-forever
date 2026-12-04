@@ -30,7 +30,7 @@ const officialGuildUrl = "https://worldofwarcraft.blizzard.com/en-us/forever/us/
     <article class="stat-card">
       <span>Members</span>
       <strong data-roster-stat="members">—</strong>
-      <small>Characters in guild</small>
+      <small>Level 2 and above</small>
     </article>
     <article class="stat-card">
       <span>Level 60</span>
@@ -62,7 +62,7 @@ const officialGuildUrl = "https://worldofwarcraft.blizzard.com/en-us/forever/us/
         <p class="eyebrow">Characters</p>
         <h2>Guild roster</h2>
       </div>
-      <p class="muted roster-result-count" data-roster-result-count>Loading roster…</p>
+      <p class="muted roster-result-count" data-roster-result-count aria-live="polite">Loading roster…</p>
     </div>
 
     <form class="roster-filter" data-roster-filter hidden>
@@ -72,7 +72,7 @@ const officialGuildUrl = "https://worldofwarcraft.blizzard.com/en-us/forever/us/
       </label>
       <label class="roster-filter-field">
         <span>Class</span>
-        <select name="class">
+        <select id="roster-class-filter" name="class">
           <option value="">All classes</option>
         </select>
       </label>
@@ -113,7 +113,7 @@ const officialGuildUrl = "https://worldofwarcraft.blizzard.com/en-us/forever/us/
       <a class="filter-button" href={officialGuildUrl} target="_blank" rel="noreferrer">View official roster</a>
     </div>
 
-    <div class="table-shell roster-table-shell" data-roster-table-shell hidden>
+    <div class="table-shell roster-table-shell" id="roster-results" data-roster-table-shell hidden>
       <table class="data-table roster-table forever-roster-table">
         <caption class="sr-only">Current World of Warcraft: Forever roster for Might</caption>
         <thead>
@@ -304,20 +304,30 @@ const officialGuildUrl = "https://worldofwarcraft.blizzard.com/en-us/forever/us/
         .filter((member) => getCompositionValue(member, compositionDimension) === label)
         .sort((left, right) => left.name.localeCompare(right.name));
       const playerNames = categoryMembers.map((member) => member.name);
-      const column = document.createElement("button");
+      const column = compositionDimension === "class" ? document.createElement("button") : document.createElement("span");
       const countValue = document.createElement("span");
-      const track = document.createElement("div");
-      const bar = document.createElement("div");
+      const track = document.createElement("span");
+      const bar = document.createElement("span");
       const tooltip = document.createElement("span");
       const tooltipHeading = document.createElement("strong");
       const tooltipPlayers = document.createElement("span");
       const tooltipId = `composition-tooltip-${compositionDimension}-${index}`;
       column.className = "roster-composition-column";
-      column.type = "button";
-      column.setAttribute(
-        "aria-label",
-        `${label}: ${count} of ${levelCapMembers.length} level 60 characters. ${playerNames.join(", ")}`,
-      );
+      if (column instanceof HTMLButtonElement) {
+        column.type = "button";
+        column.dataset.rosterClass = label;
+        column.setAttribute("aria-label", `Filter roster to ${label}`);
+        column.setAttribute("aria-controls", "roster-class-filter roster-results");
+        column.setAttribute("aria-pressed", String(classSelect?.value === label));
+        column.addEventListener("click", () => {
+          if (!classSelect) return;
+          classSelect.value = label;
+          applyFilters();
+        });
+      } else {
+        column.tabIndex = 0;
+        column.setAttribute("aria-label", label);
+      }
       column.setAttribute("aria-describedby", tooltipId);
       countValue.className = "roster-composition-count";
       countValue.textContent = String(count);
@@ -392,6 +402,9 @@ const officialGuildUrl = "https://worldofwarcraft.blizzard.com/en-us/forever/us/
     const className = String(formData.get("class") ?? "");
     const rank = String(formData.get("rank") ?? "");
     const minimumLevel = Number(formData.get("minimumLevel") ?? 0);
+    for (const button of compositionBars?.querySelectorAll<HTMLButtonElement>("[data-roster-class]") ?? []) {
+      button.setAttribute("aria-pressed", String(button.dataset.rosterClass === className));
+    }
     const visibleMembers = members.filter(
       (member) =>
         (!query || member.name.toLocaleLowerCase().includes(query)) &&
@@ -434,10 +447,10 @@ const officialGuildUrl = "https://worldofwarcraft.blizzard.com/en-us/forever/us/
         throw new Error(failureMessage);
       }
 
-      members = [...payload.members].sort((left, right) => left.name.localeCompare(right.name));
+      members = payload.members.filter((member) => member.level > 1).sort((left, right) => left.name.localeCompare(right.name));
       setText("[data-guild-name]", payload.guild.name);
       setText("[data-guild-meta]", `North America · ${payload.guild.faction}`);
-      setText('[data-roster-stat="members"]', payload.summary.memberCount);
+      setText('[data-roster-stat="members"]', members.length);
       setText('[data-roster-stat="level-cap"]', payload.summary.levelCapCount);
       setText(
         '[data-roster-stat="average-item-level"]',

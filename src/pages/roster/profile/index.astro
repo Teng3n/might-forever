@@ -492,8 +492,8 @@ const profileTabs = [
       ...payload.history.events.map((event) => ({
         kind: "gear" as const,
         occurredAt: event.occurredAt,
-        title: `Gained ${event.itemName}`,
-        detail: [event.itemLevel === null ? "" : `Item level ${event.itemLevel}`, event.slot.replaceAll("_", " ").toLocaleLowerCase()]
+        title: event.itemName,
+        detail: ["First seen equipped", event.itemLevel === null ? "" : `Item level ${event.itemLevel}`, event.slot.replaceAll("_", " ").toLocaleLowerCase()]
           .filter(Boolean)
           .join(" · "),
         quality: event.quality,
@@ -521,7 +521,7 @@ const profileTabs = [
     setText(
       "[data-history-note]",
       timeline.length
-        ? "A combined history of first-seen gear and recent Blizzard achievements. Re-equips do not create duplicate gains."
+        ? "Gear appears the first time it is seen equipped. The timeline also includes recent Blizzard achievements."
         : "Tracking has started. Future first-seen gear and achievements will appear here.",
     );
 
@@ -587,7 +587,7 @@ const profileTabs = [
       const detail = document.createElement("small");
       marker.className = "character-history-marker is-baseline";
       heading.textContent = "Gear tracking baseline recorded";
-      detail.textContent = `${formatDate(payload.history.baselineAt)} · existing items were not marked as newly gained`;
+      detail.textContent = `${formatDate(payload.history.baselineAt)} · starting equipment recorded`;
       copy.append(heading, detail);
       baseline.append(marker, copy);
       historyList.append(baseline);
@@ -990,7 +990,7 @@ const profileTabs = [
     }
 
     try {
-      const response = await fetch(`/api/forever-character/${encodeURIComponent(slug)}?v=7`, {
+      const response = await fetch(`/api/forever-character/${encodeURIComponent(slug)}?v=8`, {
         headers: { Accept: "application/json" },
       });
       const payload = (await response.json()) as CharacterPayload | { ok?: false; message?: string };

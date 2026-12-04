@@ -43,7 +43,8 @@ import PageHeader from "../components/PageHeader.astro";
   type RosterPayload = {
     ok: true;
     syncedAt: string;
-    summary: { memberCount: number; levelCapCount: number; averageItemLevel: number | null };
+    members: Array<{ level: number }>;
+    summary: { levelCapCount: number; averageItemLevel: number | null };
   };
 
   type ActivityPayload = {
@@ -81,7 +82,7 @@ import PageHeader from "../components/PageHeader.astro";
     const payload = (await response.json()) as RosterPayload;
     if (!response.ok || payload.ok !== true) throw new Error("Roster unavailable");
 
-    setText("[data-overview-members]", payload.summary.memberCount);
+    setText("[data-overview-members]", payload.members.filter((member) => member.level > 1).length);
     setText("[data-overview-level-cap]", payload.summary.levelCapCount);
     setText("[data-overview-item-level]", payload.summary.averageItemLevel ?? "—");
     setText("[data-overview-sync]", `Updated ${formatDate(payload.syncedAt)} PT`);
@@ -89,7 +90,7 @@ import PageHeader from "../components/PageHeader.astro";
   };
 
   const loadActivity = async () => {
-    const response = await fetch("/api/forever-activity", { headers: { Accept: "application/json" } });
+    const response = await fetch("/api/forever-activity?v=2", { headers: { Accept: "application/json" } });
     const payload = (await response.json()) as ActivityPayload;
     if (!response.ok || payload.ok !== true) throw new Error("Activity unavailable");
     const list = document.querySelector<HTMLElement>("[data-overview-activity]");
@@ -99,7 +100,7 @@ import PageHeader from "../components/PageHeader.astro";
     if (!payload.events.length) {
       const empty = document.createElement("p");
       empty.className = "muted";
-      empty.textContent = "Activity tracking is connected. New achievements and first-seen gear gains will appear here.";
+      empty.textContent = "New achievements and first-seen gear will appear here.";
       list.append(empty);
       return;
     }
@@ -117,7 +118,7 @@ import PageHeader from "../components/PageHeader.astro";
       marker.setAttribute("aria-hidden", "true");
       marker.textContent = event.type === "gear" ? "+" : event.type === "encounter" ? "✓" : "★";
       copy.className = "overview-activity-copy";
-      title.textContent = event.type === "gear" && event.characterName ? `${event.characterName} ${event.title.replace(/^Gained /, "gained ")}` : event.title;
+      title.textContent = event.type === "gear" && event.characterName ? `${event.characterName} ${event.title.replace(/^Equipped /, "equipped ")}` : event.title;
       detail.textContent = event.detail;
       time.dateTime = event.occurredAt;
       time.textContent = formatDate(event.occurredAt);

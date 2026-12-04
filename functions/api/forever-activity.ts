@@ -91,10 +91,10 @@ const readActivity = async (env: PagesContext["env"], roster: ActivityRoster) =>
     const names = items.slice(0, 3).map((item) => item.itemName).join(", ");
     return [{
       id: `gear-${first.id}`, type: "gear", characterName: member.name, characterSlug: member.slug,
-      title: `Gained ${names}${items.length > 3 ? ` and ${items.length - 3} more` : ""}`,
+      title: `Equipped ${names}${items.length > 3 ? ` and ${items.length - 3} more` : ""}`,
       detail: items.length === 1
-        ? [first.itemLevel === null ? "" : `Item level ${first.itemLevel}`, first.slot.replaceAll("_", " ").toLowerCase()].filter(Boolean).join(" · ")
-        : `${items.length} gear gains`,
+        ? ["First seen equipped", first.itemLevel === null ? "" : `Item level ${first.itemLevel}`, first.slot.replaceAll("_", " ").toLowerCase()].filter(Boolean).join(" · ")
+        : `${items.length} items first seen equipped`,
       occurredAt: first.occurredAt,
     }];
   });
