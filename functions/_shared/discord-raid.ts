@@ -89,12 +89,12 @@ export const buildDiscordRaidTeamPost = (
   const teamFields = [
     {
       name: "10-Man",
-      value: `${padRoster(rosterRows[0][0], firstRowLineCount, "\u200b")}\n**10-Man**\n${rosterRows[1][0]}`,
+      value: `${padRoster(rosterRows[0][0], firstRowLineCount, "\u200b")}\n\u200b\n**10-Man**\n${rosterRows[1][0]}`,
       inline: true,
     },
     {
       name: "\u200b",
-      value: `${padRoster(rosterRows[0][1], firstRowLineCount, `${rightColumnIndent}\u200b`)}\n${rightColumnIndent}\u200b\n${rosterRows[1][1]}`,
+      value: `${padRoster(rosterRows[0][1], firstRowLineCount, `${rightColumnIndent}\u200b`)}\n${rightColumnIndent}\u200b\n${rightColumnIndent}\u200b\n${rosterRows[1][1]}`,
       inline: true,
     },
   ];
