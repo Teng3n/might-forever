@@ -1,0 +1,523 @@
+import {
+  hasOfficerPasswordConfig,
+  hasValidOfficerSession,
+  jsonResponse,
+  safeParseJson,
+  type OfficerAuthEnv,
+} from "../_shared/officer-auth";
+import type { D1Database } from "../_shared/character-history";
+import {
+  buildDiscordRaidAnnouncement,
+  buildDiscordRaidTeamPost,
+  isDiscordCustomEmoji,
+  normalizeDiscordRaidName,
+  type DiscordRaidAssignmentSnapshot,
+  type DiscordRaidMessagePayload,
+  type DiscordRaidRole,
+  type DiscordRaidTeamId,
+} from "../_shared/discord-raid";
+
+interface DiscordRaidEnv extends OfficerAuthEnv {
+  HISTORY_DB?: D1Database;
+  DISCORD_BOT_TOKEN?: string;
+  DISCORD_GUILD_ID?: string;
+  DISCORD_RAID_TEST_CHANNEL_ID?: string;
+  DISCORD_HEALER_EMOJI?: string;
+}
+
+interface PagesContext {
+  request: Request;
+  env: DiscordRaidEnv;
+}
+
+interface PlanRow {
+  version: number;
+  plan_json: string;
+}
+
+interface PublicationRow {
+  channel_id: string;
+  channel_name: string;
+  announcement_message_id: string;
+  team_a_message_id: string;
+  team_b_message_id: string;
+  plan_version: number;
+  assignments_json: string;
+  published_at: string;
+  updated_at: string;
+}
+
+interface DiscordChannel {
+  id: string;
+  guild_id?: string;
+  name: string;
+  type: number;
+}
+
+interface DiscordUser {
+  id: string;
+  username: string;
+  global_name?: string | null;
+  bot?: boolean;
+}
+
+interface DiscordGuildMember {
+  user: DiscordUser;
+  nick?: string | null;
+}
+
+interface DiscordEmoji {
+  id: string;
+  name: string;
+  animated?: boolean;
+}
+
+interface DiscordMessage {
+  id: string;
+}
+
+class DiscordApiError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const apiBase = "https://discord.com/api/v10";
+const testChannelName = "testtest";
+const confirmationEmoji = "✅";
+const allowedRoles = new Set<DiscordRaidRole>(["Tank", "Healer", "Melee DPS", "Ranged DPS"]);
+const allowedTeams = new Set<DiscordRaidTeamId>(["team-a", "team-b"]);
+const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+const getDiscordConfig = (env: DiscordRaidEnv) => {
+  const token = env.DISCORD_BOT_TOKEN?.trim() ?? "";
+  const guildId = env.DISCORD_GUILD_ID?.trim() ?? "";
+  return { token, guildId, configured: Boolean(token && guildId) };
+};
+
+const delay = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+const discordRequest = async <T>(token: string, route: string, init: RequestInit = {}): Promise<T> => {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const response = await fetch(`${apiBase}${route}`, {
+      ...init,
+      headers: {
+        Authorization: `Bot ${token}`,
+        ...(init.body ? { "Content-Type": "application/json" } : {}),
+        ...init.headers,
+      },
+    });
+
+    if (response.status === 429 && attempt < 2) {
+      const rateLimit = await response.json().catch(() => ({})) as { retry_after?: number };
+      const retryAfter = Math.min(Math.max(rateLimit.retry_after ?? 1, 0.25), 5);
+      await delay(Math.ceil(retryAfter * 1_000));
+      continue;
+    }
+
+    if (!response.ok) {
+      const detail = (await response.text()).slice(0, 500);
+      throw new DiscordApiError(
+        response.status,
+        `Discord API ${response.status} ${response.statusText}${detail ? `: ${detail}` : ""}`,
+      );
+    }
+
+    if (response.status === 204) return undefined as T;
+    return await response.json() as T;
+  }
+
+  throw new DiscordApiError(429, "Discord repeatedly rate-limited the request.");
+};
+
+const readPublication = async (db: D1Database) => db
+  .prepare(`SELECT channel_id, channel_name, announcement_message_id, team_a_message_id,
+                   team_b_message_id, plan_version, assignments_json, published_at, updated_at
+            FROM discord_raid_publications WHERE id = ?`)
+  .bind("default")
+  .first<PublicationRow>();
+
+const readPlan = async (db: D1Database) => db
+  .prepare("SELECT version, plan_json FROM officer_raid_plans WHERE id = ?")
+  .bind("default")
+  .first<PlanRow>();
+
+const resolveTestChannel = async (env: DiscordRaidEnv, token: string, guildId: string) => {
+  const configuredId = env.DISCORD_RAID_TEST_CHANNEL_ID?.trim();
+  let channel: DiscordChannel | undefined;
+
+  if (configuredId) {
+    channel = await discordRequest<DiscordChannel>(token, `/channels/${configuredId}`);
+  } else {
+    const channels = await discordRequest<DiscordChannel[]>(token, `/guilds/${guildId}/channels`);
+    const matches = channels.filter((candidate) =>
+      candidate.name === testChannelName && (candidate.type === 0 || candidate.type === 5),
+    );
+    if (matches.length > 1) {
+      throw new Error("More than one Discord channel is named #testtest. Configure DISCORD_RAID_TEST_CHANNEL_ID.");
+    }
+    channel = matches[0];
+  }
+
+  if (!channel || channel.guild_id !== guildId || channel.name !== testChannelName || (channel.type !== 0 && channel.type !== 5)) {
+    throw new Error("Discord raid testing is locked to a text channel named #testtest in the configured guild.");
+  }
+
+  return channel;
+};
+
+const resolveHealerEmoji = async (env: DiscordRaidEnv, token: string, guildId: string) => {
+  const configured = env.DISCORD_HEALER_EMOJI?.trim();
+  if (configured) {
+    if (!isDiscordCustomEmoji(configured)) {
+      throw new Error("DISCORD_HEALER_EMOJI must be a Discord custom emoji such as <:healer:123456789012345678>.");
+    }
+    return configured;
+  }
+
+  try {
+    const emojis = await discordRequest<DiscordEmoji[]>(token, `/guilds/${guildId}/emojis`);
+    const preferredNames = ["healer", "green_plus", "greenplus", "heal"];
+    const emoji = preferredNames
+      .map((name) => emojis.find((candidate) => candidate.name.toLocaleLowerCase() === name))
+      .find(Boolean);
+    if (emoji) return `<${emoji.animated ? "a" : ""}:${emoji.name}:${emoji.id}>`;
+  } catch (error) {
+    console.warn("[officer-raid-discord] Could not inspect guild emoji; using the standard plus sign.", {
+      message: error instanceof Error ? error.message : "Unknown error",
+    });
+  }
+
+  return "➕";
+};
+
+const parseDisplayMembers = (value: unknown) => {
+  if (!Array.isArray(value) || value.length > 40) return null;
+  const members = new Map<string, string>();
+
+  for (const candidate of value) {
+    if (!candidate || typeof candidate !== "object") return null;
+    const row = candidate as Record<string, unknown>;
+    const slug = typeof row.slug === "string" ? row.slug.trim().toLocaleLowerCase() : "";
+    const name = typeof row.name === "string" ? row.name.trim().slice(0, 64) : "";
+    if (!slugPattern.test(slug) || !name || members.has(slug)) return null;
+    members.set(slug, name);
+  }
+
+  return members;
+};
+
+const snapshotAssignments = (planJson: string, displayMembers: Map<string, string>) => {
+  let plan: unknown;
+  try {
+    plan = JSON.parse(planJson);
+  } catch {
+    return null;
+  }
+  if (!plan || typeof plan !== "object" || !Array.isArray((plan as Record<string, unknown>).teams)) return null;
+
+  const snapshots: DiscordRaidAssignmentSnapshot[] = [];
+  const teams = (plan as { teams: unknown[] }).teams;
+  for (const candidate of teams) {
+    if (!candidate || typeof candidate !== "object") return null;
+    const team = candidate as Record<string, unknown>;
+    const teamId = team.id as DiscordRaidTeamId;
+    if (!allowedTeams.has(teamId) || !Array.isArray(team.assignments)) return null;
+
+    for (const value of team.assignments) {
+      if (!value || typeof value !== "object") return null;
+      const assignment = value as Record<string, unknown>;
+      const characterSlug = typeof assignment.characterSlug === "string"
+        ? assignment.characterSlug.trim().toLocaleLowerCase()
+        : "";
+      const assignedRole = assignment.assignedRole as DiscordRaidRole;
+      const assignedSpec = typeof assignment.assignedSpec === "string" ? assignment.assignedSpec.trim().slice(0, 64) : "";
+      const raidGroup = assignment.raidGroup;
+      const characterName = displayMembers.get(characterSlug) ?? "";
+
+      if (
+        !slugPattern.test(characterSlug) || !characterName || !allowedRoles.has(assignedRole) || !assignedSpec ||
+        (raidGroup !== 1 && raidGroup !== 2 && raidGroup !== 3 && raidGroup !== 4)
+      ) return null;
+
+      snapshots.push({ teamId, characterSlug, characterName, assignedRole, assignedSpec, raidGroup });
+    }
+  }
+
+  return snapshots.length <= 40 ? snapshots : null;
+};
+
+const upsertDiscordMessage = async (
+  token: string,
+  channelId: string,
+  existingMessageId: string | undefined,
+  payload: DiscordRaidMessagePayload,
+) => {
+  if (existingMessageId) {
+    try {
+      return await discordRequest<DiscordMessage>(
+        token,
+        `/channels/${channelId}/messages/${existingMessageId}`,
+        { method: "PATCH", body: JSON.stringify(payload) },
+      );
+    } catch (error) {
+      if (!(error instanceof DiscordApiError) || error.status !== 404) throw error;
+    }
+  }
+
+  return discordRequest<DiscordMessage>(token, `/channels/${channelId}/messages`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+};
+
+const resetConfirmationReaction = async (token: string, channelId: string, messageId: string) => {
+  const encodedEmoji = encodeURIComponent(confirmationEmoji);
+  try {
+    await discordRequest<void>(token, `/channels/${channelId}/messages/${messageId}/reactions/${encodedEmoji}`, {
+      method: "DELETE",
+    });
+  } catch (error) {
+    if (!(error instanceof DiscordApiError) || error.status !== 404) throw error;
+  }
+  await discordRequest<void>(token, `/channels/${channelId}/messages/${messageId}/reactions/${encodedEmoji}/@me`, {
+    method: "PUT",
+  });
+};
+
+const publicationResponse = (guildId: string, row: PublicationRow) => ({
+  channelId: row.channel_id,
+  channelName: row.channel_name,
+  planVersion: row.plan_version,
+  publishedAt: row.published_at,
+  updatedAt: row.updated_at,
+  messages: {
+    announcement: `https://discord.com/channels/${guildId}/${row.channel_id}/${row.announcement_message_id}`,
+    "team-a": `https://discord.com/channels/${guildId}/${row.channel_id}/${row.team_a_message_id}`,
+    "team-b": `https://discord.com/channels/${guildId}/${row.channel_id}/${row.team_b_message_id}`,
+  },
+});
+
+const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, token: string, guildId: string) => {
+  const body = await safeParseJson(request);
+  if (!body || typeof body !== "object") return jsonResponse({ ok: false, message: "Invalid publish request." }, 400);
+  const record = body as Record<string, unknown>;
+  const requestedVersion = typeof record.version === "number" && Number.isInteger(record.version) ? record.version : -1;
+  const displayMembers = parseDisplayMembers(record.members);
+  if (record.action !== "publish" || requestedVersion < 1 || !displayMembers) {
+    return jsonResponse({ ok: false, message: "Invalid Discord roster publication." }, 400);
+  }
+
+  const saved = await readPlan(db);
+  if (!saved) return jsonResponse({ ok: false, message: "Save the raid plan before publishing it." }, 409);
+  if (saved.version !== requestedVersion) {
+    return jsonResponse({ ok: false, message: "The raid plan changed. Reload it before publishing to Discord." }, 409);
+  }
+
+  const assignments = snapshotAssignments(saved.plan_json, displayMembers);
+  if (!assignments || assignments.length === 0) {
+    return jsonResponse({ ok: false, message: "The saved raid plan has no publishable assignments." }, 400);
+  }
+
+  const channel = await resolveTestChannel(env, token, guildId);
+  const existing = await readPublication(db);
+  const existingIds = existing?.channel_id === channel.id ? {
+    announcement: existing.announcement_message_id,
+    "team-a": existing.team_a_message_id,
+    "team-b": existing.team_b_message_id,
+  } : undefined;
+  const updatedAt = new Date().toISOString();
+  const healerEmoji = await resolveHealerEmoji(env, token, guildId);
+
+  const announcement = await upsertDiscordMessage(
+    token,
+    channel.id,
+    existingIds?.announcement,
+    buildDiscordRaidAnnouncement(updatedAt),
+  );
+  const teamA = await upsertDiscordMessage(
+    token,
+    channel.id,
+    existingIds?.["team-a"],
+    buildDiscordRaidTeamPost("team-a", assignments.filter((assignment) => assignment.teamId === "team-a"), healerEmoji, updatedAt),
+  );
+  const teamB = await upsertDiscordMessage(
+    token,
+    channel.id,
+    existingIds?.["team-b"],
+    buildDiscordRaidTeamPost("team-b", assignments.filter((assignment) => assignment.teamId === "team-b"), healerEmoji, updatedAt),
+  );
+
+  await resetConfirmationReaction(token, channel.id, teamA.id);
+  await resetConfirmationReaction(token, channel.id, teamB.id);
+
+  const publishedAt = existing?.published_at ?? updatedAt;
+  await db.prepare(
+    `INSERT INTO discord_raid_publications (
+       id, channel_id, channel_name, announcement_message_id, team_a_message_id, team_b_message_id,
+       plan_version, assignments_json, published_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       channel_id = excluded.channel_id,
+       channel_name = excluded.channel_name,
+       announcement_message_id = excluded.announcement_message_id,
+       team_a_message_id = excluded.team_a_message_id,
+       team_b_message_id = excluded.team_b_message_id,
+       plan_version = excluded.plan_version,
+       assignments_json = excluded.assignments_json,
+       updated_at = excluded.updated_at`,
+  ).bind(
+    "default", channel.id, channel.name, announcement.id, teamA.id, teamB.id,
+    saved.version, JSON.stringify(assignments), publishedAt, updatedAt,
+  ).run();
+
+  const row: PublicationRow = {
+    channel_id: channel.id,
+    channel_name: channel.name,
+    announcement_message_id: announcement.id,
+    team_a_message_id: teamA.id,
+    team_b_message_id: teamB.id,
+    plan_version: saved.version,
+    assignments_json: JSON.stringify(assignments),
+    published_at: publishedAt,
+    updated_at: updatedAt,
+  };
+
+  return jsonResponse({
+    ok: true,
+    message: "Published the announcement and both raid rosters to #testtest. Confirmations were reset.",
+    publication: publicationResponse(guildId, row),
+  });
+};
+
+const readConfirmations = async (db: D1Database, token: string, guildId: string) => {
+  const publication = await readPublication(db);
+  const savedPlan = await readPlan(db);
+  if (!publication) {
+    return { publication: null, confirmations: {}, unmatchedReactors: [], stale: false };
+  }
+
+  let assignments: DiscordRaidAssignmentSnapshot[];
+  try {
+    assignments = JSON.parse(publication.assignments_json) as DiscordRaidAssignmentSnapshot[];
+    if (!Array.isArray(assignments)) throw new Error("Invalid assignment snapshot.");
+  } catch {
+    throw new Error("The saved Discord raid publication is invalid. Publish the roster again.");
+  }
+
+  const encodedEmoji = encodeURIComponent(confirmationEmoji);
+  const [teamAUsers, teamBUsers, guildMembers] = await Promise.all([
+    discordRequest<DiscordUser[]>(
+      token,
+      `/channels/${publication.channel_id}/messages/${publication.team_a_message_id}/reactions/${encodedEmoji}?limit=100`,
+    ),
+    discordRequest<DiscordUser[]>(
+      token,
+      `/channels/${publication.channel_id}/messages/${publication.team_b_message_id}/reactions/${encodedEmoji}?limit=100`,
+    ),
+    discordRequest<DiscordGuildMember[]>(token, `/guilds/${guildId}/members?limit=1000`),
+  ]);
+
+  const guildMemberById = new Map(guildMembers.map((member) => [member.user.id, member]));
+  const confirmations: Record<string, { discordUserId: string; discordName: string; teamId: DiscordRaidTeamId }> = {};
+  const unmatchedReactors: Array<{ discordUserId: string; discordName: string; teamId: DiscordRaidTeamId }> = [];
+
+  const matchTeam = (teamId: DiscordRaidTeamId, users: DiscordUser[]) => {
+    const aliases = new Map<string, DiscordRaidAssignmentSnapshot[]>();
+    for (const assignment of assignments.filter((candidate) => candidate.teamId === teamId)) {
+      const values = new Set([
+        assignment.characterName,
+        assignment.characterName.split(/\s+/)[0] ?? "",
+        assignment.characterSlug,
+        assignment.characterSlug.split("-")[0] ?? "",
+      ]);
+      for (const value of values) {
+        const key = normalizeDiscordRaidName(value);
+        if (!key) continue;
+        aliases.set(key, [...(aliases.get(key) ?? []), assignment]);
+      }
+    }
+
+    for (const user of users.filter((candidate) => !candidate.bot)) {
+      const member = guildMemberById.get(user.id);
+      const names = [member?.nick, member?.user.global_name, user.global_name, user.username]
+        .filter((value): value is string => Boolean(value));
+      const matches = new Map<string, DiscordRaidAssignmentSnapshot>();
+      for (const name of names) {
+        for (const assignment of aliases.get(normalizeDiscordRaidName(name)) ?? []) {
+          matches.set(assignment.characterSlug, assignment);
+        }
+      }
+
+      const discordName = member?.nick ?? member?.user.global_name ?? user.global_name ?? user.username;
+      if (matches.size === 1) {
+        const [assignment] = matches.values();
+        if (!confirmations[assignment.characterSlug]) {
+          confirmations[assignment.characterSlug] = { discordUserId: user.id, discordName, teamId };
+          continue;
+        }
+      }
+      unmatchedReactors.push({ discordUserId: user.id, discordName, teamId });
+    }
+  };
+
+  matchTeam("team-a", teamAUsers);
+  matchTeam("team-b", teamBUsers);
+
+  return {
+    publication: publicationResponse(guildId, publication),
+    confirmations,
+    unmatchedReactors,
+    stale: savedPlan ? savedPlan.version !== publication.plan_version : true,
+  };
+};
+
+export const onRequest = async ({ request, env }: PagesContext) => {
+  if (request.method !== "GET" && request.method !== "POST") {
+    return jsonResponse({ ok: false, message: "Method not allowed." }, 405, { Allow: "GET, POST" });
+  }
+  if (!hasOfficerPasswordConfig(env)) {
+    return jsonResponse({ ok: false, message: "Officer authentication is not configured." }, 500);
+  }
+  if (!(await hasValidOfficerSession(request, env))) {
+    return jsonResponse({ ok: false, message: "Officer access required." }, 401);
+  }
+  if (!env.HISTORY_DB) {
+    return jsonResponse({ ok: false, message: "Raid-plan storage is not connected." }, 503);
+  }
+
+  const { token, guildId, configured } = getDiscordConfig(env);
+  if (!configured) {
+    return request.method === "GET"
+      ? jsonResponse({
+          ok: true,
+          configured: false,
+          channelName: testChannelName,
+          message: "Configure DISCORD_BOT_TOKEN and DISCORD_GUILD_ID to publish to #testtest.",
+          publication: null,
+          confirmations: {},
+          unmatchedReactors: [],
+          stale: false,
+        })
+      : jsonResponse({ ok: false, message: "Discord raid publishing is not configured." }, 503);
+  }
+
+  try {
+    if (request.method === "POST") return await publish(request, env, env.HISTORY_DB, token, guildId);
+    return jsonResponse({
+      ok: true,
+      configured: true,
+      channelName: testChannelName,
+      ...await readConfirmations(env.HISTORY_DB, token, guildId),
+    });
+  } catch (error) {
+    console.error("[officer-raid-discord] Request failed.", {
+      message: error instanceof Error ? error.message : "Unknown error",
+    });
+    const message = error instanceof Error ? error.message : "Unable to communicate with Discord.";
+    return jsonResponse({ ok: false, message }, error instanceof DiscordApiError ? 502 : 500);
+  }
+};

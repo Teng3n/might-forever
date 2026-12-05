@@ -7613,6 +7613,84 @@ summary.character-talent-label > span:first-child::before {
   text-align: right;
 }
 
+.raid-discord-panel {
+  display: grid;
+  gap: 14px;
+  border-color: rgba(88, 187, 120, 0.4);
+  background: linear-gradient(135deg, rgba(45, 122, 76, 0.11), rgba(16, 23, 42, 0.94));
+}
+
+.raid-discord-panel[hidden] {
+  display: none;
+}
+
+.raid-discord-panel .section-heading {
+  align-items: end;
+}
+
+.raid-discord-panel h2,
+.raid-discord-panel p {
+  margin: 0;
+}
+
+.raid-discord-actions,
+.raid-discord-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.raid-discord-actions {
+  justify-content: flex-end;
+}
+
+.raid-discord-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.raid-discord-summary strong {
+  color: #83e6a7;
+  font-size: 1.8rem;
+}
+
+.raid-discord-summary span,
+.raid-discord-unconfirmed {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.raid-discord-links a {
+  color: #9eb1ff;
+  font-size: 0.82rem;
+  font-weight: 800;
+  text-underline-offset: 3px;
+}
+
+.raid-discord-unconfirmed {
+  line-height: 1.55;
+}
+
+.raid-discord-confirmation {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(58, 172, 96, 0.2);
+  color: #83e6a7;
+  font-size: 0.7rem;
+  font-weight: 1000;
+  line-height: 1;
+}
+
+.raid-discord-confirmation.is-stale {
+  background: rgba(215, 185, 103, 0.16);
+  color: #d7b967;
+}
+
 .raid-planner-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

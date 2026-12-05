@@ -49,6 +49,27 @@ import Layout from "../../layouts/Layout.astro";
         <a href="#raid-availability">Check team availability</a>
       </section>
 
+      <section class="panel raid-discord-panel" data-discord-panel hidden aria-labelledby="raid-discord-heading">
+        <div class="section-heading inline">
+          <div>
+            <p class="eyebrow">Discord · Test workflow</p>
+            <h2 id="raid-discord-heading">Roster confirmations</h2>
+            <p class="info-note">Publishes the announcement and both roster posts only to <strong>#testtest</strong>. Test posts never include an @everyone mention.</p>
+          </div>
+          <div class="raid-discord-actions">
+            <button class="filter-button is-subtle" type="button" data-refresh-discord disabled>Refresh confirmations</button>
+            <button class="filter-button" type="button" data-publish-discord disabled>Publish test to #testtest</button>
+          </div>
+        </div>
+        <div class="raid-discord-summary">
+          <strong data-discord-confirmed-count>—</strong>
+          <span data-discord-confirmed-label>Discord status has not loaded.</span>
+        </div>
+        <p class="info-note" data-discord-status aria-live="polite"></p>
+        <div class="raid-discord-links" data-discord-links></div>
+        <p class="raid-discord-unconfirmed" data-discord-unconfirmed></p>
+      </section>
+
       <section class="raid-planner-loading panel" data-planner-loading>
         Loading the guild roster, raid survey, and saved plan…
       </section>
@@ -207,6 +228,25 @@ import Layout from "../../layouts/Layout.astro";
   type PlannerResponse = { ok: true; plan: RaidPlan; version: number; updatedAt: string | null };
   type RosterResponse = { ok: true; members: RosterMember[] };
   type RaidInterestResult = { ok: true; source: "live" | "synced"; responses: RaidInterestResponse[] };
+  type DiscordConfirmation = { discordUserId: string; discordName: string; teamId: TeamId };
+  type DiscordPublication = {
+    channelId: string;
+    channelName: string;
+    planVersion: number;
+    publishedAt: string;
+    updatedAt: string;
+    messages: { announcement: string; "team-a": string; "team-b": string };
+  };
+  type DiscordStatusResponse = {
+    ok: true;
+    configured: boolean;
+    channelName: string;
+    message?: string;
+    publication: DiscordPublication | null;
+    confirmations: Record<string, DiscordConfirmation>;
+    unmatchedReactors: Array<{ discordUserId: string; discordName: string; teamId: TeamId }>;
+    stale: boolean;
+  };
 
   const classColors: Record<string, string> = {
     Druid: "#ff7c0a", Hunter: "#aad372", Mage: "#3fc7eb", Paladin: "#f48cba", Priest: "#ffffff",
@@ -273,6 +313,12 @@ import Layout from "../../layouts/Layout.astro";
   const saveSurveyButton = planner?.querySelector<HTMLButtonElement>("[data-save-survey-plan]");
   const reloadButton = planner?.querySelector<HTMLButtonElement>("[data-reload-plan]");
   const status = planner?.querySelector<HTMLElement>("[data-plan-status]");
+  const discordPanel = planner?.querySelector<HTMLElement>("[data-discord-panel]");
+  const discordStatus = planner?.querySelector<HTMLElement>("[data-discord-status]");
+  const discordLinks = planner?.querySelector<HTMLElement>("[data-discord-links]");
+  const discordUnconfirmed = planner?.querySelector<HTMLElement>("[data-discord-unconfirmed]");
+  const refreshDiscordButton = planner?.querySelector<HTMLButtonElement>("[data-refresh-discord]");
+  const publishDiscordButton = planner?.querySelector<HTMLButtonElement>("[data-publish-discord]");
 
   let roster: RosterMember[] = [];
   let surveyResponses: RaidInterestResponse[] | null = null;
@@ -292,6 +338,14 @@ import Layout from "../../layouts/Layout.astro";
   let selectedPoolSlug = "";
   let selectedAssignmentSlug = "";
   let statusMessage = "";
+  let discordConfigured = false;
+  let discordLoading = false;
+  let discordPublishing = false;
+  let discordMessage = "";
+  let discordPublication: DiscordPublication | null = null;
+  let discordStale = false;
+  let discordUnmatchedReactors: DiscordStatusResponse["unmatchedReactors"] = [];
+  const discordConfirmations = new Map<string, DiscordConfirmation>();
   let activeTeamId: TeamId = "team-a";
   const coverageViews = new Map<TeamId, CoverageView>([["team-a", "20"], ["team-b", "20"]]);
   const availabilitySelections = new Map<string, Pick<ReturnType<typeof getRaidAvailabilityGrid>[number], "day" | "time">>();
@@ -390,10 +444,76 @@ import Layout from "../../layouts/Layout.astro";
     status.textContent = statusMessage || (saving ? "Saving raid plan…" : dirty ? "Unsaved changes" : formatTimestamp(updatedAt));
   };
 
+  const renderDiscordPanel = () => {
+    if (!discordPanel) return;
+    discordPanel.hidden = !loaded;
+    const assignments = plan.teams.flatMap((team) => team.assignments);
+    const confirmed = assignments.filter((assignment) => discordConfirmations.has(assignment.characterSlug));
+    const unconfirmedNames = assignments
+      .filter((assignment) => !discordConfirmations.has(assignment.characterSlug))
+      .map((assignment) => getMember(assignment.characterSlug)?.name ?? assignment.characterSlug)
+      .sort((left, right) => left.localeCompare(right));
+
+    setText("[data-discord-confirmed-count]", discordPublication ? `${confirmed.length}/${assignments.length}` : "—");
+    setText("[data-discord-confirmed-label]", !discordPublication
+      ? "No test roster has been published."
+      : discordStale
+        ? "Confirmed on an older published roster. Publish the saved plan again."
+        : `${confirmed.length} confirmed · ${unconfirmedNames.length} still need to respond`);
+
+    if (refreshDiscordButton) refreshDiscordButton.disabled = !loaded || discordLoading || discordPublishing || !discordConfigured;
+    if (publishDiscordButton) {
+      publishDiscordButton.disabled = !loaded || dirty || saving || discordLoading || discordPublishing || !discordConfigured || assignments.length === 0;
+      publishDiscordButton.textContent = discordPublishing
+        ? "Publishing to #testtest…"
+        : discordPublication
+          ? "Update test posts in #testtest"
+          : "Publish test to #testtest";
+    }
+
+    if (discordStatus) {
+      discordStatus.textContent = discordMessage || (discordLoading
+        ? "Reading ✅ reactions from Discord…"
+        : !discordConfigured
+          ? "Discord test publishing is not configured."
+          : discordPublication
+            ? `Last published ${formatTimestamp(discordPublication.updatedAt).replace("Saved ", "")} · #${discordPublication.channelName}`
+            : "Ready to publish the saved roster to #testtest.");
+    }
+
+    if (discordLinks) {
+      discordLinks.replaceChildren();
+      if (discordPublication) {
+        const labels: Array<[keyof DiscordPublication["messages"], string]> = [
+          ["announcement", "Open announcement"], ["team-a", "Open Group 1 roster"], ["team-b", "Open Group 2 roster"],
+        ];
+        for (const [key, label] of labels) {
+          const link = document.createElement("a");
+          link.href = discordPublication.messages[key];
+          link.target = "_blank";
+          link.rel = "noreferrer";
+          link.textContent = label;
+          discordLinks.append(link);
+        }
+      }
+    }
+
+    if (discordUnconfirmed) {
+      const lines: string[] = [];
+      if (discordPublication && unconfirmedNames.length) lines.push(`Still unconfirmed: ${unconfirmedNames.join(", ")}`);
+      if (discordUnmatchedReactors.length) {
+        lines.push(`Reacted but not matched to a roster name: ${discordUnmatchedReactors.map((reactor) => reactor.discordName).join(", ")}`);
+      }
+      discordUnconfirmed.textContent = lines.join(" · ");
+      discordUnconfirmed.hidden = lines.length === 0;
+    }
+  };
+
   const markDirty = () => {
     statusMessage = "";
     dirty = true;
     updateStatus();
+    renderDiscordPanel();
   };
 
   const createButton = (label: string, className: string, onClick: () => void) => {
@@ -831,6 +951,18 @@ import Layout from "../../layouts/Layout.astro";
     name.title = name.textContent;
     identity.className = "raid-frame-slot-identity";
     identity.append(name);
+    const confirmation = discordConfirmations.get(assignment.characterSlug);
+    if (confirmation) {
+      const confirmationBadge = document.createElement("span");
+      confirmationBadge.className = `raid-discord-confirmation ${discordStale ? "is-stale" : "is-confirmed"}`;
+      confirmationBadge.textContent = "✓";
+      confirmationBadge.title = discordStale
+        ? `Confirmed by ${confirmation.discordName} on the previous published roster`
+        : `Confirmed by ${confirmation.discordName} on Discord`;
+      confirmationBadge.setAttribute("role", "img");
+      confirmationBadge.setAttribute("aria-label", confirmationBadge.title);
+      identity.append(confirmationBadge);
+    }
     if (member?.level != null && member.level < levelCap) {
       const warning = document.createElement("span");
       warning.className = "raid-frame-level-warning";
@@ -1303,6 +1435,7 @@ import Layout from "../../layouts/Layout.astro";
     setText("[data-unassigned-count]", eligible ? eligible.filter((slug) => !assigned.has(slug)).length : "—");
     setText("[data-tank-ready-count]", assignments.filter(isTankReady).length);
     updateStatus();
+    renderDiscordPanel();
   };
 
   const fetchJson = async <T,>(url: string, init?: RequestInit): Promise<T> => {
@@ -1312,6 +1445,72 @@ import Layout from "../../layouts/Layout.astro";
     try { result = text ? (JSON.parse(text) as T & { message?: string }) : undefined; } catch { result = undefined; }
     if (!response.ok || !result) throw new Error(result?.message ?? "Unable to load raid planner data.");
     return result;
+  };
+
+  const loadDiscordStatus = async () => {
+    if (!loaded || discordLoading || discordPublishing) return;
+    discordLoading = true;
+    discordMessage = "";
+    renderDiscordPanel();
+    try {
+      const result = await fetchJson<DiscordStatusResponse>("/api/officer-raid-discord", { cache: "no-store" });
+      discordConfigured = result.configured;
+      discordPublication = result.publication;
+      discordStale = result.stale;
+      discordUnmatchedReactors = result.unmatchedReactors ?? [];
+      discordConfirmations.clear();
+      for (const [slug, confirmation] of Object.entries(result.confirmations ?? {})) {
+        discordConfirmations.set(slug, confirmation);
+      }
+      discordMessage = result.message ?? "";
+    } catch (error) {
+      discordMessage = error instanceof Error ? error.message : "Unable to read Discord confirmations.";
+    } finally {
+      discordLoading = false;
+      render();
+    }
+  };
+
+  const getDiscordDisplayMembers = () => {
+    const members = new Map<string, { slug: string; name: string }>();
+    for (const assignment of plan.teams.flatMap((team) => team.assignments)) {
+      const member = getMember(assignment.characterSlug);
+      if (!member) throw new Error(`Unable to publish ${assignment.characterSlug}; its roster name is missing.`);
+      members.set(assignment.characterSlug, { slug: assignment.characterSlug, name: member.name });
+    }
+    return [...members.values()];
+  };
+
+  const publishDiscordRoster = async () => {
+    if (!loaded || dirty || saving || discordPublishing || !discordConfigured) return;
+    const confirmed = window.confirm(
+      "Publish the announcement and both roster posts to #testtest? Any existing test confirmations will be reset. @everyone will not be mentioned.",
+    );
+    if (!confirmed) return;
+
+    discordPublishing = true;
+    discordMessage = "Publishing the test announcement and rosters to #testtest…";
+    renderDiscordPanel();
+    try {
+      const result = await fetchJson<{ ok: true; message: string; publication: DiscordPublication }>(
+        "/api/officer-raid-discord",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "publish", version, members: getDiscordDisplayMembers() }),
+        },
+      );
+      discordPublication = result.publication;
+      discordMessage = result.message;
+      discordConfirmations.clear();
+      discordUnmatchedReactors = [];
+      discordStale = false;
+    } catch (error) {
+      discordMessage = error instanceof Error ? error.message : "Unable to publish the Discord test roster.";
+    } finally {
+      discordPublishing = false;
+      render();
+    }
   };
 
   const loadPlanner = async () => {
@@ -1344,6 +1543,7 @@ import Layout from "../../layouts/Layout.astro";
       loading.hidden = true;
       workspace.hidden = false;
       render();
+      void loadDiscordStatus();
     } catch (error) {
       loading.textContent = error instanceof Error ? error.message : "Unable to load the raid planner.";
       statusMessage = "Planner unavailable";
@@ -1373,6 +1573,7 @@ import Layout from "../../layouts/Layout.astro";
       surveyLinksDirty = false;
       refreshSurveyMatches();
       render();
+      void loadDiscordStatus();
     } catch (error) {
       statusMessage = error instanceof Error ? error.message : "Unable to save the raid plan.";
       if (surveyLinksDirty) setText("[data-survey-link-status]", statusMessage);
@@ -1406,6 +1607,8 @@ import Layout from "../../layouts/Layout.astro";
   saveButton?.addEventListener("click", savePlan);
   saveSurveyButton?.addEventListener("click", savePlan);
   reloadButton?.addEventListener("click", loadPlanner);
+  refreshDiscordButton?.addEventListener("click", loadDiscordStatus);
+  publishDiscordButton?.addEventListener("click", publishDiscordRoster);
   poolDropzone?.addEventListener("dragover", (event) => {
     const source = draggedSlug && getTeamForSlug(draggedSlug);
     if (source && !source.locked) { event.preventDefault(); poolDropzone.classList.add("is-drag-over"); }
@@ -1418,7 +1621,17 @@ import Layout from "../../layouts/Layout.astro";
   });
   window.addEventListener("beforeunload", (event) => { if (dirty) event.preventDefault(); });
   window.addEventListener("might:officer-unlocked", loadPlanner);
-  window.addEventListener("might:officer-locked", () => { loaded = false; dirty = false; if (workspace) workspace.hidden = true; });
+  window.addEventListener("might:officer-locked", () => {
+    loaded = false;
+    dirty = false;
+    discordConfirmations.clear();
+    discordPublication = null;
+    if (workspace) workspace.hidden = true;
+    if (discordPanel) discordPanel.hidden = true;
+  });
+  window.setInterval(() => {
+    if (loaded && !document.hidden) void loadDiscordStatus();
+  }, 60_000);
   const officerContent = document.querySelector<HTMLElement>("[data-officer-gated-content]");
   if (officerContent && !officerContent.hidden) void loadPlanner();
 </script>
