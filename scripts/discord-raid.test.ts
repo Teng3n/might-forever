@@ -59,11 +59,11 @@ const assignments: DiscordRaidAssignmentSnapshot[] = [
   },
 ];
 
-test("team post uses unlabeled two-column 10-man sections and the configured healer emoji", () => {
+test("team post uses unlabeled, visually separated two-column 10-man sections", () => {
   const message = buildDiscordRaidTeamPost(
     "team-a",
     assignments,
-    "<:healer:123456789012345678>",
+    "➕",
   );
   const header = message.embeds[0];
   const firstTenPlayerTeam = message.embeds[1];
@@ -78,13 +78,15 @@ test("team post uses unlabeled two-column 10-man sections and the configured hea
   assert.equal(secondTenPlayerTeam?.title, "10-Man");
   assert.deepEqual(firstTenPlayerTeam?.fields?.map((field) => field.name), ["\u200b", "\u200b"]);
   assert.deepEqual(firstTenPlayerTeam?.fields?.map((field) => field.inline), [true, true]);
-  assert.match(firstTenPlayerTeam?.fields?.[0]?.value ?? "", /<:healer:123456789012345678> \*\*Andúin\*\*/);
+  assert.match(firstTenPlayerTeam?.fields?.[0]?.value ?? "", /➕ \*\*Andúin\*\*/);
   assert.match(firstTenPlayerTeam?.fields?.[0]?.value ?? "", /🛡️ \*\*Tengen\*\*/);
+  assert.doesNotMatch(firstTenPlayerTeam?.fields?.[0]?.value ?? "", /^┃ /m);
+  assert.ok(firstTenPlayerTeam?.fields?.[1]?.value.split("\n").every((line) => line.startsWith("┃ ")));
   assert.deepEqual(
     firstTenPlayerTeam?.fields?.[1]?.value.split("\n").map((line) => line.match(/\*\*(.+?)\*\*/)?.[1]),
     ["Bravo", "Alpha", "Charlie"],
   );
-  assert.match(firstTenPlayerTeam?.fields?.[1]?.value ?? "", /⚔️ \*\*Bravo\*\* \(🛡️\)/);
+  assert.match(firstTenPlayerTeam?.fields?.[1]?.value ?? "", /┃ ⚔️ \*\*Bravo\*\* \(🛡️\)/);
   assert.doesNotMatch(firstTenPlayerTeam?.fields?.[1]?.value ?? "", /Enhancement|T-OS|Unknown/);
   assert.equal(secondTenPlayerTeam?.footer, undefined);
 });

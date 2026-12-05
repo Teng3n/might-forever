@@ -8,7 +8,6 @@ import {
 import type { D1Database } from "../_shared/character-history";
 import {
   buildDiscordRaidTeamPost,
-  isDiscordCustomEmoji,
   normalizeDiscordRaidName,
   type DiscordRaidAssignmentSnapshot,
   type DiscordRaidMessagePayload,
@@ -62,12 +61,6 @@ interface DiscordUser {
 interface DiscordGuildMember {
   user: DiscordUser;
   nick?: string | null;
-}
-
-interface DiscordEmoji {
-  id: string;
-  name: string;
-  animated?: boolean;
 }
 
 interface DiscordMessage {
@@ -167,30 +160,7 @@ const resolveTestChannel = async (env: DiscordRaidEnv, token: string, guildId: s
   return channel;
 };
 
-const resolveHealerEmoji = async (env: DiscordRaidEnv, token: string, guildId: string) => {
-  const configured = env.DISCORD_HEALER_EMOJI?.trim();
-  if (configured) {
-    if (!isDiscordCustomEmoji(configured)) {
-      throw new Error("DISCORD_HEALER_EMOJI must be a Discord custom emoji such as <:healer:123456789012345678>.");
-    }
-    return configured;
-  }
-
-  try {
-    const emojis = await discordRequest<DiscordEmoji[]>(token, `/guilds/${guildId}/emojis`);
-    const preferredNames = ["healer", "green_plus", "greenplus", "heal"];
-    const emoji = preferredNames
-      .map((name) => emojis.find((candidate) => candidate.name.toLocaleLowerCase() === name))
-      .find(Boolean);
-    if (emoji) return `<${emoji.animated ? "a" : ""}:${emoji.name}:${emoji.id}>`;
-  } catch (error) {
-    console.warn("[officer-raid-discord] Could not inspect guild emoji; using the standard plus sign.", {
-      message: error instanceof Error ? error.message : "Unknown error",
-    });
-  }
-
-  return "➕";
-};
+const resolveHealerEmoji = () => "➕";
 
 const parseDisplayMembers = (value: unknown) => {
   if (!Array.isArray(value) || value.length > 40) return null;
@@ -343,7 +313,7 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
     "team-b": existing.team_b_message_id,
   } : undefined;
   const updatedAt = new Date().toISOString();
-  const healerEmoji = await resolveHealerEmoji(env, token, guildId);
+  const healerEmoji = resolveHealerEmoji();
 
   const teamA = await upsertDiscordMessage(
     token,
