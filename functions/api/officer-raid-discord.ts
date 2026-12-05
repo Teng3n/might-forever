@@ -94,7 +94,7 @@ class DiscordApiError extends Error {
 const apiBase = "https://discord.com/api/v10";
 const raidChannelName = "announcements";
 const raidChannelCategoryName = "Guild";
-const testRaidChannelName = "testtest";
+const testRaidChannelName = "testest";
 const confirmationEmoji = "✅";
 const allowedRoles = new Set<DiscordRaidRole>(["Tank", "Healer", "Melee DPS", "Ranged DPS"]);
 const allowedTeams = new Set<DiscordRaidTeamId>(["team-a", "team-b"]);
@@ -197,15 +197,17 @@ const resolveTestRaidChannel = async (env: DiscordRaidEnv, token: string, guildI
     && (candidate.type === 0 || candidate.type === 5),
   );
   const channel = configuredId
-    ? matches.find((candidate) => candidate.id === configuredId)
+    ? channels.find((candidate) => candidate.id === configuredId && (candidate.type === 0 || candidate.type === 5))
     : matches[0];
 
   if (!configuredId && matches.length > 1) {
     throw new Error(`More than one Discord channel is named #${testRaidChannelName}. Configure DISCORD_RAID_TEST_CHANNEL_ID.`);
   }
 
-  if (!channel || channel.guild_id !== guildId || channel.name !== testRaidChannelName || (channel.type !== 0 && channel.type !== 5)) {
-    throw new Error(`Could not find #${testRaidChannelName} in the configured Discord guild.`);
+  if (!channel || (channel.guild_id && channel.guild_id !== guildId)) {
+    throw new Error(configuredId
+      ? `Could not find the configured Discord test channel (${configuredId}) in this guild, or it is not a text channel.`
+      : `Could not find #${testRaidChannelName} in the configured Discord guild.`);
   }
 
   return channel;
@@ -495,7 +497,7 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
     ok: true,
     target,
     message: target === "test"
-      ? `Updated both test roster posts in #${testRaidChannelName}. Existing reactions were preserved.`
+      ? `Updated both test roster posts in #${channel.name}. Existing reactions were preserved.`
       : `Published both raid rosters to #${raidChannelName}. Existing confirmations were preserved.`,
     publication: publicationResponse(guildId, row),
   });
