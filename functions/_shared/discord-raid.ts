@@ -65,13 +65,8 @@ export const buildDiscordRaidTeamPost = (
     [3, 4],
   ] as const;
 
-  const teamFields = tenPlayerTeams.flatMap((raidGroups) => [
-    {
-      name: "10-Man",
-      value: "\u200b",
-      inline: false,
-    },
-    ...raidGroups.map((raidGroup, columnIndex) => {
+  const teamFields = tenPlayerTeams.flatMap((raidGroups, teamIndex) => {
+    const rosterFields = raidGroups.map((raidGroup, columnIndex) => {
       const groupAssignmentsBySlug = new Map(assignments
         .filter((assignment) => assignment.raidGroup === raidGroup)
         .map((assignment) => [assignment.characterSlug, assignment]));
@@ -83,12 +78,16 @@ export const buildDiscordRaidTeamPost = (
       }))).flatMap((candidate) => groupAssignmentsBySlug.get(candidate.id) ?? []);
 
       return {
-        name: "\u200b",
+        name: columnIndex === 0 ? "10-Man" : "\u200b",
         value: groupValue(groupAssignments, roleEmojis, columnIndex === 1),
         inline: true,
       };
-    }),
-  ]);
+    });
+
+    return teamIndex === 0
+      ? [...rosterFields, { name: "\u200b", value: "\u200b", inline: false }]
+      : rosterFields;
+  });
 
   return {
     content: "",
