@@ -132,6 +132,8 @@ const discordNameVariants = (value: string) => {
   const variants: string[] = [value];
   const withoutBracketedText = value.replace(/\s*[([{][^\])}]*[\])}]\s*/g, " ").trim();
   if (withoutBracketedText && withoutBracketedText !== value) variants.push(withoutBracketedText);
+  const withoutAliasFillers = value.replace(/\b(?:the|aka|alt)\b/gi, " ").replace(/\s+/g, " ").trim();
+  if (withoutAliasFillers && withoutAliasFillers !== value) variants.push(withoutAliasFillers);
 
   for (const segment of value.split(/\s+(?:[|/•·—–-])\s+/g)) {
     if (segment.trim()) variants.push(segment.trim());
