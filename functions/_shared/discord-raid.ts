@@ -35,7 +35,11 @@ export interface DiscordRaidMessagePayload {
 }
 
 const embedColor = 0x5b7cfa;
-const rightColumnIndent = "\u2003\u2003";
+
+const compactDiscordEmoji = (value: string, alias: string) => value.replace(
+  /^<(a?):[a-zA-Z0-9_]{2,32}:(\d{17,20})>$/,
+  (_match, animated: string, id: string) => `<${animated ? "a" : ""}:${alias}:${id}>`,
+);
 
 const roleEmoji = (role: DiscordRaidRole, roleEmojis: DiscordRaidRoleEmojis) => {
   if (role === "Tank") return roleEmojis.tank;
@@ -49,10 +53,10 @@ const groupValue = (
   indented = false,
 ) => assignments.length
   ? assignments.map((assignment) => {
-      const padding = indented ? rightColumnIndent : "";
+      const padding = indented ? `${roleEmojis.spacer} ` : "";
       return `${padding}${roleEmoji(assignment.assignedRole, roleEmojis)} **${assignment.characterName}**${assignment.offspecTank ? ` (${roleEmojis.tank})` : ""}`;
     }).join("\n")
-  : `${indented ? rightColumnIndent : ""}*Open slot*`;
+  : `${indented ? `${roleEmojis.spacer} ` : ""}*Open slot*`;
 
 export const buildDiscordRaidTeamPost = (
   teamId: DiscordRaidTeamId,
@@ -65,6 +69,12 @@ export const buildDiscordRaidTeamPost = (
     [1, 2],
     [3, 4],
   ] as const;
+  const messageRoleEmojis = {
+    tank: compactDiscordEmoji(roleEmojis.tank, "rt"),
+    healer: compactDiscordEmoji(roleEmojis.healer, "rh"),
+    damage: compactDiscordEmoji(roleEmojis.damage, "rd"),
+    spacer: compactDiscordEmoji(roleEmojis.spacer, "rs"),
+  };
 
   const rosterRows = tenPlayerTeams.map((raidGroups) => raidGroups.map((raidGroup, columnIndex) => {
     const groupAssignmentsBySlug = new Map(assignments
@@ -77,7 +87,7 @@ export const buildDiscordRaidTeamPost = (
       healerReady: assignment.assignedRole === "Healer" || assignment.offspecHealer,
     }))).flatMap((candidate) => groupAssignmentsBySlug.get(candidate.id) ?? []);
 
-    return groupValue(groupAssignments, roleEmojis, columnIndex === 1);
+    return groupValue(groupAssignments, messageRoleEmojis, columnIndex === 1);
   }));
 
   const firstRowLineCount = Math.max(...rosterRows[0].map((value) => value.split("\n").length));
@@ -85,7 +95,6 @@ export const buildDiscordRaidTeamPost = (
     const lines = value.split("\n");
     return [...lines, ...Array(Math.max(0, lineCount - lines.length)).fill(placeholder)].join("\n");
   };
-  const anchoredRightRoster = rosterRows[0][1].replace(rightColumnIndent, `${roleEmojis.spacer} `);
 
   const teamFields = [
     {
@@ -95,7 +104,7 @@ export const buildDiscordRaidTeamPost = (
     },
     {
       name: "\u200b",
-      value: `${padRoster(anchoredRightRoster, firstRowLineCount, `${rightColumnIndent}\u200b`)}\n${rightColumnIndent}\u200b\n${rightColumnIndent}\u200b\n${rosterRows[1][1]}`,
+      value: `${padRoster(rosterRows[0][1], firstRowLineCount, `${messageRoleEmojis.spacer} \u200b`)}\n${messageRoleEmojis.spacer} \u200b\n${messageRoleEmojis.spacer} \u200b\n${rosterRows[1][1]}`,
       inline: true,
     },
   ];
