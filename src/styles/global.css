@@ -6944,10 +6944,19 @@ summary.character-talent-label > span:first-child::before {
   min-width: 0;
 }
 
+.raid-frame-boards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+  min-width: 0;
+}
+
 .raid-frame-board {
   display: grid;
-  gap: 10px;
-  padding: 12px;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
   border: 2px solid #384159;
   border-radius: 3px;
   outline: 1px solid rgba(0, 0, 0, 0.92);
@@ -6957,19 +6966,23 @@ summary.character-talent-label > span:first-child::before {
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.035), 0 18px 44px rgba(0, 0, 0, 0.28);
 }
 
+.raid-frame-board.is-active {
+  border-color: rgba(200, 155, 60, 0.72);
+}
+
 .raid-frame-board-header {
   display: flex;
   justify-content: space-between;
-  gap: 14px;
+  gap: 8px;
   align-items: center;
   border-bottom: 1px solid #06080d;
-  padding: 2px 2px 10px;
+  padding: 2px 2px 8px;
 }
 
 .raid-frame-board-title {
   display: grid;
   gap: 2px;
-  min-width: min(380px, 58%);
+  min-width: min(240px, 52%);
 }
 
 .raid-frame-team-name {
@@ -6981,7 +6994,7 @@ summary.character-talent-label > span:first-child::before {
   background: transparent;
   color: #efd34f;
   font: inherit;
-  font-size: 1.15rem;
+  font-size: 1rem;
   font-weight: 900;
 }
 
@@ -6996,7 +7009,13 @@ summary.character-talent-label > span:first-child::before {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 7px;
+  gap: 5px;
+}
+
+.raid-frame-board-actions .filter-button {
+  min-height: 32px;
+  padding: 5px 8px;
+  font-size: 0.74rem;
 }
 
 .raid-frame-readiness-bar {
@@ -7008,10 +7027,10 @@ summary.character-talent-label > span:first-child::before {
 .raid-frame-role-count {
   border: 1px solid #3a4358;
   border-radius: 3px;
-  padding: 4px 7px;
+  padding: 3px 5px;
   background: #0c1018;
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: 0.66rem;
   font-weight: 900;
   text-transform: uppercase;
 }
@@ -7029,14 +7048,14 @@ summary.character-talent-label > span:first-child::before {
 .raid-frame-ten-man-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 8px;
 }
 
 .raid-frame-ten-man {
   min-width: 0;
   border: 1px solid #30394b;
   border-radius: 4px;
-  padding: 8px;
+  padding: 6px;
   background: rgba(8, 11, 17, 0.72);
 }
 
@@ -7053,10 +7072,10 @@ summary.character-talent-label > span:first-child::before {
 .raid-frame-ten-man-header {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   align-items: end;
-  min-height: 54px;
-  padding: 6px 4px 10px;
+  min-height: 46px;
+  padding: 4px 3px 7px;
 }
 
 .raid-frame-ten-man-title {
@@ -7074,19 +7093,19 @@ summary.character-talent-label > span:first-child::before {
 
 .raid-frame-ten-man-title strong {
   color: var(--text);
-  font-size: 1rem;
+  font-size: 0.9rem;
 }
 
 .raid-frame-ten-man-header > span {
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: 0.68rem;
   font-weight: 800;
   text-align: right;
 }
 
 .raid-frame-ten-man-groups {
   display: grid;
-  gap: 8px;
+  gap: 6px;
 }
 
 .raid-frame-group {
@@ -7109,9 +7128,9 @@ summary.character-talent-label > span:first-child::before {
   justify-content: space-between;
   gap: 10px;
   align-items: center;
-  min-height: 34px;
+  min-height: 30px;
   border-bottom: 1px solid #05070b;
-  padding: 6px 8px;
+  padding: 4px 6px;
   background: linear-gradient(180deg, #282e3a, #1b2029);
 }
 
@@ -7130,7 +7149,7 @@ summary.character-talent-label > span:first-child::before {
 }
 
 .raid-frame-slot {
-  min-height: 37px;
+  min-height: 32px;
   border: 0;
   border-bottom: 1px solid #05070b;
   background: rgba(7, 9, 14, 0.72);
@@ -7159,7 +7178,7 @@ summary.character-talent-label > span:first-child::before {
 
 .raid-frame-slot.is-filled {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 28px;
+  grid-template-columns: minmax(0, 1fr) 24px;
   align-items: stretch;
   min-width: 0;
 }
@@ -7173,14 +7192,19 @@ summary.character-talent-label > span:first-child::before {
   box-shadow: inset 3px 0 0 #c89b3c;
 }
 
+.raid-frame-slot.is-drop-target {
+  background: rgba(76, 170, 118, 0.2);
+  box-shadow: inset 0 0 0 2px rgba(113, 220, 153, 0.78);
+}
+
 .raid-frame-slot-main {
   display: grid;
-  grid-template-columns: 4px minmax(0, 1fr) 28px 24px minmax(0, auto);
-  gap: 6px;
+  grid-template-columns: 3px minmax(0, 1fr) 22px 20px minmax(0, auto);
+  gap: 4px;
   align-items: center;
   min-width: 0;
   border: 0;
-  padding: 0 6px 0 0;
+  padding: 0 4px 0 0;
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -7203,7 +7227,7 @@ summary.character-talent-label > span:first-child::before {
 .raid-frame-slot-main strong {
   overflow: hidden;
   color: var(--class-color);
-  font-size: 0.88rem;
+  font-size: 0.8rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -7218,7 +7242,7 @@ summary.character-talent-label > span:first-child::before {
 
 .raid-frame-slot-level {
   color: #ffffff;
-  font-size: 0.75rem;
+  font-size: 0.68rem;
   font-weight: 900;
   text-align: center;
 }
@@ -7226,12 +7250,12 @@ summary.character-talent-label > span:first-child::before {
 .raid-frame-slot-role {
   display: grid;
   place-items: center;
-  width: 21px;
-  height: 21px;
+  width: 18px;
+  height: 18px;
   border: 1px solid #4c5870;
   border-radius: 50%;
   color: #dce3f5;
-  font-size: 0.68rem;
+  font-size: 0.6rem;
   font-weight: 900;
 }
 
@@ -7247,7 +7271,7 @@ summary.character-talent-label > span:first-child::before {
 
 .raid-frame-slot-offspec {
   color: #d7b967;
-  font-size: 0.64rem;
+  font-size: 0.58rem;
   font-weight: 900;
   white-space: nowrap;
 }
@@ -7507,7 +7531,7 @@ summary.character-talent-label > span:first-child::before {
 
 @media (max-width: 1080px) {
   .raid-frame-slot-main {
-    grid-template-columns: 4px minmax(0, 1fr) 26px 22px;
+    grid-template-columns: 3px minmax(0, 1fr) 20px 18px;
   }
 
   .raid-frame-slot-offspec {
@@ -7515,6 +7539,12 @@ summary.character-talent-label > span:first-child::before {
   }
 
   .raid-frame-lower-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 900px) {
+  .raid-frame-boards {
     grid-template-columns: 1fr;
   }
 }
@@ -7564,7 +7594,7 @@ summary.character-talent-label > span:first-child::before {
   }
 
   .raid-frame-slot-main {
-    grid-template-columns: 4px minmax(0, 1fr) 30px 24px minmax(0, auto);
+    grid-template-columns: 3px minmax(0, 1fr) 24px 20px minmax(0, auto);
   }
 
   .raid-frame-slot-offspec {
@@ -7578,7 +7608,7 @@ summary.character-talent-label > span:first-child::before {
   }
 
   .raid-frame-slot-main {
-    grid-template-columns: 4px minmax(0, 1fr) 26px 22px;
+    grid-template-columns: 3px minmax(0, 1fr) 22px 18px;
   }
 
   .raid-frame-slot-offspec {

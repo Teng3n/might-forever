@@ -45,7 +45,7 @@ import Layout from "../../layouts/Layout.astro";
       <section class="panel raid-frame-guide">
         <span><strong>Groups 1–2</strong> become the first 10-player raid.</span>
         <span><strong>Groups 3–4</strong> become the second 10-player raid.</span>
-        <span>Drag to a group, double-click for the next open slot, or select a name and then a slot.</span>
+        <span>Drag onto an empty slot to move, or onto another player to swap their team and group positions.</span>
         <a href="#raid-availability">Check team availability</a>
       </section>
 
@@ -54,7 +54,7 @@ import Layout from "../../layouts/Layout.astro";
           <div>
             <p class="eyebrow">Discord · Raid confirmations</p>
             <h2 id="raid-discord-heading">Roster confirmations</h2>
-            <p class="info-note">Test the two roster posts in <strong>#testest</strong>, then publish them to <strong>Guild → #announcements</strong>. Write and post the announcement separately from your own Discord account.</p>
+            <p class="info-note">Test the two roster posts in <strong>#testest</strong>, then publish them to <strong>Guild → #announcements</strong>. Test name checkmarks mirror announcement reactions when published, otherwise test reactions. Write and post the announcement separately from your own Discord account.</p>
           </div>
           <div class="raid-discord-actions">
             <button class="filter-button is-subtle" type="button" data-refresh-discord disabled>Refresh confirmations</button>
@@ -105,7 +105,7 @@ import Layout from "../../layouts/Layout.astro";
         </section>
         <nav class="raid-team-switcher" data-team-switcher aria-label="Raid team"></nav>
         <div class="raid-frame-main">
-          <div class="panel raid-frame-board" data-raid-frame-board></div>
+          <div class="raid-frame-boards" data-raid-frame-board></div>
           <div class="raid-frame-lower-grid">
             <section class="panel raid-member-inspector" data-member-inspector></section>
             <section id="raid-buffs" class="panel raid-frame-buffs" aria-label="Forever raid buffs" data-buff-panel></section>
@@ -576,8 +576,36 @@ import Layout from "../../layouts/Layout.astro";
     assignment.raidGroup = group;
     assignment.subgroup = getSubgroup(group);
     if (!target.assignments.includes(assignment)) target.assignments.push(assignment);
+    activeTeamId = target.id;
     selectedPoolSlug = "";
     selectedAssignmentSlug = slug;
+    markDirty();
+    render();
+  };
+
+  const swapAssignments = (sourceSlug: string, targetSlug: string) => {
+    if (saving || !sourceSlug || sourceSlug === targetSlug) return;
+    const sourceTeam = getTeamForSlug(sourceSlug);
+    const targetTeam = getTeamForSlug(targetSlug);
+    const sourceAssignment = sourceTeam?.assignments.find((assignment) => assignment.characterSlug === sourceSlug);
+    const targetAssignment = targetTeam?.assignments.find((assignment) => assignment.characterSlug === targetSlug);
+    if (!sourceTeam || !targetTeam || !sourceAssignment || !targetAssignment || sourceTeam.locked || targetTeam.locked) return;
+
+    const sourceGroup = sourceAssignment.raidGroup;
+    const targetGroup = targetAssignment.raidGroup;
+    if (sourceTeam.id !== targetTeam.id) {
+      sourceTeam.assignments = sourceTeam.assignments.filter((assignment) => assignment !== sourceAssignment);
+      targetTeam.assignments = targetTeam.assignments.filter((assignment) => assignment !== targetAssignment);
+      sourceTeam.assignments.push(targetAssignment);
+      targetTeam.assignments.push(sourceAssignment);
+    }
+    sourceAssignment.raidGroup = targetGroup;
+    sourceAssignment.subgroup = getSubgroup(targetGroup);
+    targetAssignment.raidGroup = sourceGroup;
+    targetAssignment.subgroup = getSubgroup(sourceGroup);
+    activeTeamId = targetTeam.id;
+    selectedPoolSlug = "";
+    selectedAssignmentSlug = sourceSlug;
     markDirty();
     render();
   };
@@ -591,6 +619,7 @@ import Layout from "../../layouts/Layout.astro";
   const removeAssignment = (slug: string) => {
     const team = getTeamForSlug(slug);
     if (saving || !team || team.locked) return;
+    activeTeamId = team.id;
     team.assignments = team.assignments.filter((assignment) => assignment.characterSlug !== slug);
     selectedAssignmentSlug = "";
     reconcileSurveyGuests();
@@ -990,6 +1019,7 @@ import Layout from "../../layouts/Layout.astro";
     offspec.textContent = [assignment.offspecTank ? "T-OS" : "", assignment.offspecHealer ? "H-OS" : ""].filter(Boolean).join(" ");
     select.append(marker, identity, level, role, offspec);
     select.addEventListener("click", () => {
+      activeTeamId = team.id;
       selectedAssignmentSlug = selectedAssignmentSlug === assignment.characterSlug ? "" : assignment.characterSlug;
       selectedPoolSlug = "";
       render();
@@ -1000,17 +1030,39 @@ import Layout from "../../layouts/Layout.astro";
     remove.title = `Remove ${member?.name ?? assignment.characterSlug}`;
     remove.disabled = team.locked;
     remove.addEventListener("click", () => removeAssignment(assignment.characterSlug));
-    row.addEventListener("dragstart", () => { if (!team.locked) { draggedSlug = assignment.characterSlug; row.classList.add("is-dragging"); } });
+    row.addEventListener("dragstart", (event) => {
+      if (team.locked) return;
+      draggedSlug = assignment.characterSlug;
+      event.dataTransfer?.setData("text/plain", assignment.characterSlug);
+      if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+      row.classList.add("is-dragging");
+    });
     row.addEventListener("dragend", () => { draggedSlug = ""; row.classList.remove("is-dragging"); });
+    row.addEventListener("dragover", (event) => {
+      if (!draggedSlug || draggedSlug === assignment.characterSlug || team.locked) return;
+      const sourceTeam = getTeamForSlug(draggedSlug);
+      if (sourceTeam?.locked) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+      row.classList.add("is-drop-target");
+    });
+    row.addEventListener("dragleave", (event) => {
+      if (event.relatedTarget instanceof Node && row.contains(event.relatedTarget)) return;
+      row.classList.remove("is-drop-target");
+    });
+    row.addEventListener("drop", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      row.classList.remove("is-drop-target");
+      if (draggedSlug) swapAssignments(draggedSlug, assignment.characterSlug);
+    });
     row.append(select, remove);
     return row;
   };
 
-  const renderBoard = () => {
-    if (!board) return;
-    board.replaceChildren();
-    const team = getActiveTeam();
-    if (!team) return;
+  const createRaidTeamBoard = (team: RaidTeam) => {
+    const boardCard = document.createElement("section");
     const header = document.createElement("header");
     const titleWrap = document.createElement("div");
     const eyebrow = document.createElement("span");
@@ -1018,6 +1070,7 @@ import Layout from "../../layouts/Layout.astro";
     const actions = document.createElement("div");
     const readiness = document.createElement("div");
     const groups = document.createElement("div");
+    boardCard.className = `panel raid-frame-board ${team.id === activeTeamId ? "is-active" : ""}`;
     header.className = "raid-frame-board-header";
     titleWrap.className = "raid-frame-board-title";
     eyebrow.className = "eyebrow";
@@ -1029,16 +1082,21 @@ import Layout from "../../layouts/Layout.astro";
     title.setAttribute("aria-label", "Raid team name");
     title.addEventListener("change", () => {
       if (saving) return;
+      activeTeamId = team.id;
       team.name = title.value.trim() || (team.id === "team-a" ? "Raid Team A" : "Raid Team B");
       markDirty();
       render();
     });
     titleWrap.append(eyebrow, title);
     actions.className = "raid-frame-board-actions";
-    const arrange = createButton("Arrange groups", "filter-button is-subtle", () => autoArrange(team));
+    const arrange = createButton("Arrange groups", "filter-button is-subtle", () => {
+      activeTeamId = team.id;
+      autoArrange(team);
+    });
     arrange.disabled = team.locked;
     const lock = createButton(team.locked ? "Unlock raid" : "Lock raid", `filter-button ${team.locked ? "is-locked" : "is-subtle"}`, () => {
       if (saving) return;
+      activeTeamId = team.id;
       team.locked = !team.locked;
       markDirty();
       render();
@@ -1116,7 +1174,13 @@ import Layout from "../../layouts/Layout.astro";
       splitColumn.append(splitHeader, groupStack);
       groups.append(splitColumn);
     }
-    board.append(header, readiness, groups);
+    boardCard.append(header, readiness, groups);
+    return boardCard;
+  };
+
+  const renderBoard = () => {
+    if (!board) return;
+    board.replaceChildren(...plan.teams.map(createRaidTeamBoard));
   };
 
   const renderInspector = () => {
