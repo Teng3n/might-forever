@@ -52,13 +52,13 @@ import Layout from "../../layouts/Layout.astro";
       <section class="panel raid-discord-panel" data-discord-panel hidden aria-labelledby="raid-discord-heading">
         <div class="section-heading inline">
           <div>
-            <p class="eyebrow">Discord · Test workflow</p>
+            <p class="eyebrow">Discord · Raid confirmations</p>
             <h2 id="raid-discord-heading">Roster confirmations</h2>
-            <p class="info-note">Publishes only the two roster posts to <strong>#testest</strong>. Write and post the announcement separately from your own Discord account.</p>
+            <p class="info-note">Publishes only the two roster posts to <strong>#announcements</strong>. Write and post the announcement separately from your own Discord account.</p>
           </div>
           <div class="raid-discord-actions">
             <button class="filter-button is-subtle" type="button" data-refresh-discord disabled>Refresh confirmations</button>
-            <button class="filter-button" type="button" data-publish-discord disabled>Publish test to #testest</button>
+            <button class="filter-button" type="button" data-publish-discord disabled>Publish rosters to #announcements</button>
           </div>
         </div>
         <div class="raid-discord-summary">
@@ -456,7 +456,7 @@ import Layout from "../../layouts/Layout.astro";
 
     setText("[data-discord-confirmed-count]", discordPublication ? `${confirmed.length}/${assignments.length}` : "—");
     setText("[data-discord-confirmed-label]", !discordPublication
-      ? "No test roster has been published."
+      ? "No roster has been published."
       : discordStale
         ? "Confirmed on an older published roster. Publish the saved plan again."
         : `${confirmed.length} confirmed · ${unconfirmedNames.length} still need to respond`);
@@ -465,20 +465,20 @@ import Layout from "../../layouts/Layout.astro";
     if (publishDiscordButton) {
       publishDiscordButton.disabled = !loaded || dirty || saving || discordLoading || discordPublishing || !discordConfigured || assignments.length === 0;
       publishDiscordButton.textContent = discordPublishing
-        ? "Publishing to #testest…"
+        ? "Publishing to #announcements…"
         : discordPublication
-          ? "Update test posts in #testest"
-          : "Publish test to #testest";
+          ? "Update roster posts in #announcements"
+          : "Publish rosters to #announcements";
     }
 
     if (discordStatus) {
       discordStatus.textContent = discordMessage || (discordLoading
         ? "Reading ✅ reactions from Discord…"
         : !discordConfigured
-          ? "Discord test publishing is not configured."
+          ? "Discord publishing is not configured."
           : discordPublication
             ? `Last published ${formatTimestamp(discordPublication.updatedAt).replace("Saved ", "")} · #${discordPublication.channelName}`
-            : "Ready to publish the saved roster to #testest.");
+            : "Ready to publish the saved roster to #announcements.");
     }
 
     if (discordLinks) {
@@ -1484,12 +1484,12 @@ import Layout from "../../layouts/Layout.astro";
   const publishDiscordRoster = async () => {
     if (!loaded || dirty || saving || discordPublishing || !discordConfigured) return;
     const confirmed = window.confirm(
-      "Publish only the two roster posts to #testest? Any existing test confirmations will be reset.",
+      "Publish only the two roster posts to #announcements? Any existing confirmations will be reset.",
     );
     if (!confirmed) return;
 
     discordPublishing = true;
-    discordMessage = "Publishing the two test rosters to #testest…";
+    discordMessage = "Publishing the two rosters to #announcements…";
     renderDiscordPanel();
     try {
       const result = await fetchJson<{ ok: true; message: string; publication: DiscordPublication }>(
@@ -1506,7 +1506,7 @@ import Layout from "../../layouts/Layout.astro";
       discordUnmatchedReactors = [];
       discordStale = false;
     } catch (error) {
-      discordMessage = error instanceof Error ? error.message : "Unable to publish the Discord test roster.";
+      discordMessage = error instanceof Error ? error.message : "Unable to publish the Discord roster.";
       window.alert(discordMessage);
     } finally {
       discordPublishing = false;

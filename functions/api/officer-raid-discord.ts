@@ -20,7 +20,7 @@ interface DiscordRaidEnv extends OfficerAuthEnv {
   HISTORY_DB?: D1Database;
   DISCORD_BOT_TOKEN?: string;
   DISCORD_GUILD_ID?: string;
-  DISCORD_RAID_TEST_CHANNEL_ID?: string;
+  DISCORD_RAID_CHANNEL_ID?: string;
   DISCORD_HEALER_EMOJI?: string;
 }
 
@@ -84,7 +84,7 @@ class DiscordApiError extends Error {
 }
 
 const apiBase = "https://discord.com/api/v10";
-const testChannelName = "testest";
+const raidChannelName = "announcements";
 const confirmationEmoji = "✅";
 const allowedRoles = new Set<DiscordRaidRole>(["Tank", "Healer", "Melee DPS", "Ranged DPS"]);
 const allowedTeams = new Set<DiscordRaidTeamId>(["team-a", "team-b"]);
@@ -149,8 +149,8 @@ const readPlan = async (db: D1Database) => db
   .bind("default")
   .first<PlanRow>();
 
-const resolveTestChannel = async (env: DiscordRaidEnv, token: string, guildId: string) => {
-  const configuredId = env.DISCORD_RAID_TEST_CHANNEL_ID?.trim();
+const resolveRaidChannel = async (env: DiscordRaidEnv, token: string, guildId: string) => {
+  const configuredId = env.DISCORD_RAID_CHANNEL_ID?.trim();
   let channel: DiscordChannel | undefined;
 
   if (configuredId) {
@@ -158,16 +158,16 @@ const resolveTestChannel = async (env: DiscordRaidEnv, token: string, guildId: s
   } else {
     const channels = await discordRequest<DiscordChannel[]>(token, `/guilds/${guildId}/channels`);
     const matches = channels.filter((candidate) =>
-      candidate.name === testChannelName && (candidate.type === 0 || candidate.type === 5),
+      candidate.name === raidChannelName && (candidate.type === 0 || candidate.type === 5),
     );
     if (matches.length > 1) {
-      throw new Error(`More than one Discord channel is named #${testChannelName}. Configure DISCORD_RAID_TEST_CHANNEL_ID.`);
+      throw new Error(`More than one Discord channel is named #${raidChannelName}. Configure DISCORD_RAID_CHANNEL_ID.`);
     }
     channel = matches[0];
   }
 
-  if (!channel || channel.guild_id !== guildId || channel.name !== testChannelName || (channel.type !== 0 && channel.type !== 5)) {
-    throw new Error(`Discord raid testing is locked to a text channel named #${testChannelName} in the configured guild.`);
+  if (!channel || channel.guild_id !== guildId || channel.name !== raidChannelName || (channel.type !== 0 && channel.type !== 5)) {
+    throw new Error(`Discord raid publishing is locked to a text channel named #${raidChannelName} in the configured guild.`);
   }
 
   return channel;
@@ -362,7 +362,7 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
     return jsonResponse({ ok: false, message: "The saved raid plan has no publishable assignments." }, 400);
   }
 
-  const channel = await resolveTestChannel(env, token, guildId);
+  const channel = await resolveRaidChannel(env, token, guildId);
   const existing = await readPublication(db);
   const existingIds = existing?.channel_id === channel.id ? {
     "team-a": existing.team_a_message_id,
@@ -387,7 +387,7 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
   await resetConfirmationReaction(token, channel.id, teamA.message.id, !teamA.created);
   await resetConfirmationReaction(token, channel.id, teamB.message.id, !teamB.created);
 
-  const publishedAt = existing?.published_at ?? updatedAt;
+  const publishedAt = existing?.channel_id === channel.id ? existing.published_at : updatedAt;
   await db.prepare(
     `INSERT INTO discord_raid_publications (
        id, channel_id, channel_name, team_a_message_id, team_b_message_id,
@@ -419,7 +419,7 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
 
   return jsonResponse({
     ok: true,
-    message: `Published both raid rosters to #${testChannelName}. Confirmations were reset.`,
+    message: `Published both raid rosters to #${raidChannelName}. Confirmations were reset.`,
     publication: publicationResponse(guildId, row),
   });
 };
@@ -427,8 +427,8 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
 const readConfirmations = async (env: DiscordRaidEnv, db: D1Database, token: string, guildId: string) => {
   const publication = await readPublication(db);
   const savedPlan = await readPlan(db);
-  if (!publication) {
-    await resolveTestChannel(env, token, guildId);
+  if (!publication || publication.channel_name !== raidChannelName) {
+    await resolveRaidChannel(env, token, guildId);
     return { publication: null, confirmations: {}, unmatchedReactors: [], stale: false };
   }
 
@@ -466,7 +466,7 @@ const readConfirmations = async (env: DiscordRaidEnv, db: D1Database, token: str
       confirmations: {},
       unmatchedReactors: [],
       stale: false,
-      message: "A previous test roster post was deleted. Publish again to create fresh roster posts.",
+      message: "A previous roster post was deleted. Publish again to create fresh roster posts.",
     };
   }
   const teamAUsers = teamAReactionResult.users;
@@ -546,8 +546,8 @@ export const onRequest = async ({ request, env }: PagesContext) => {
       ? jsonResponse({
           ok: true,
           configured: false,
-          channelName: testChannelName,
-          message: `Configure DISCORD_BOT_TOKEN and DISCORD_GUILD_ID to publish to #${testChannelName}.`,
+          channelName: raidChannelName,
+          message: `Configure DISCORD_BOT_TOKEN and DISCORD_GUILD_ID to publish to #${raidChannelName}.`,
           publication: null,
           confirmations: {},
           unmatchedReactors: [],
@@ -561,7 +561,7 @@ export const onRequest = async ({ request, env }: PagesContext) => {
     return jsonResponse({
       ok: true,
       configured: true,
-      channelName: testChannelName,
+      channelName: raidChannelName,
       ...await readConfirmations(env, env.HISTORY_DB, token, guildId),
     });
   } catch (error) {
