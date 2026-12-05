@@ -54,10 +54,11 @@ import Layout from "../../layouts/Layout.astro";
           <div>
             <p class="eyebrow">Discord · Raid confirmations</p>
             <h2 id="raid-discord-heading">Roster confirmations</h2>
-            <p class="info-note">Publishes only the two roster posts to <strong>Guild → #announcements</strong>. Write and post the announcement separately from your own Discord account.</p>
+            <p class="info-note">Test the two roster posts in <strong>#testtest</strong>, then publish them to <strong>Guild → #announcements</strong>. Write and post the announcement separately from your own Discord account.</p>
           </div>
           <div class="raid-discord-actions">
             <button class="filter-button is-subtle" type="button" data-refresh-discord disabled>Refresh confirmations</button>
+            <button class="filter-button is-subtle" type="button" data-test-discord disabled>Update test posts in #testtest</button>
             <button class="filter-button" type="button" data-publish-discord disabled>Publish rosters to #announcements</button>
           </div>
         </div>
@@ -318,6 +319,7 @@ import Layout from "../../layouts/Layout.astro";
   const discordLinks = planner?.querySelector<HTMLElement>("[data-discord-links]");
   const discordUnconfirmed = planner?.querySelector<HTMLElement>("[data-discord-unconfirmed]");
   const refreshDiscordButton = planner?.querySelector<HTMLButtonElement>("[data-refresh-discord]");
+  const testDiscordButton = planner?.querySelector<HTMLButtonElement>("[data-test-discord]");
   const publishDiscordButton = planner?.querySelector<HTMLButtonElement>("[data-publish-discord]");
 
   let roster: RosterMember[] = [];
@@ -341,6 +343,7 @@ import Layout from "../../layouts/Layout.astro";
   let discordConfigured = false;
   let discordLoading = false;
   let discordPublishing = false;
+  let discordPublishingTarget: "announcements" | "test" | null = null;
   let discordMessage = "";
   let discordPublication: DiscordPublication | null = null;
   let discordStale = false;
@@ -462,9 +465,15 @@ import Layout from "../../layouts/Layout.astro";
         : `${confirmed.length} confirmed · ${unconfirmedNames.length} still need to respond`);
 
     if (refreshDiscordButton) refreshDiscordButton.disabled = !loaded || discordLoading || discordPublishing || !discordConfigured;
+    if (testDiscordButton) {
+      testDiscordButton.disabled = !loaded || dirty || saving || discordLoading || discordPublishing || !discordConfigured || assignments.length === 0;
+      testDiscordButton.textContent = discordPublishingTarget === "test"
+        ? "Updating #testtest…"
+        : "Update test posts in #testtest";
+    }
     if (publishDiscordButton) {
       publishDiscordButton.disabled = !loaded || dirty || saving || discordLoading || discordPublishing || !discordConfigured || assignments.length === 0;
-      publishDiscordButton.textContent = discordPublishing
+      publishDiscordButton.textContent = discordPublishingTarget === "announcements"
         ? "Publishing to #announcements…"
         : discordPublication
           ? "Update roster posts in #announcements"
@@ -1481,15 +1490,17 @@ import Layout from "../../layouts/Layout.astro";
     return [...members.values()];
   };
 
-  const publishDiscordRoster = async () => {
+  const publishDiscordRoster = async (target: "announcements" | "test") => {
     if (!loaded || dirty || saving || discordPublishing || !discordConfigured) return;
+    const channelName = target === "test" ? "testtest" : "announcements";
     const confirmed = window.confirm(
-      "Publish only the two roster posts to #announcements? Existing reactions will be preserved.",
+      `Update only the two roster posts in #${channelName}? Existing reactions will be preserved.`,
     );
     if (!confirmed) return;
 
     discordPublishing = true;
-    discordMessage = "Publishing the two rosters to #announcements…";
+    discordPublishingTarget = target;
+    discordMessage = `Updating the two rosters in #${channelName}…`;
     renderDiscordPanel();
     try {
       const result = await fetchJson<{ ok: true; message: string; publication: DiscordPublication }>(
@@ -1497,19 +1508,22 @@ import Layout from "../../layouts/Layout.astro";
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "publish", version, members: getDiscordDisplayMembers() }),
+          body: JSON.stringify({ action: "publish", target, version, members: getDiscordDisplayMembers() }),
         },
       );
-      discordPublication = result.publication;
       discordMessage = result.message;
-      discordConfirmations.clear();
-      discordUnmatchedReactors = [];
-      discordStale = false;
+      if (target === "announcements") {
+        discordPublication = result.publication;
+        discordConfirmations.clear();
+        discordUnmatchedReactors = [];
+        discordStale = false;
+      }
     } catch (error) {
       discordMessage = error instanceof Error ? error.message : "Unable to publish the Discord roster.";
       window.alert(discordMessage);
     } finally {
       discordPublishing = false;
+      discordPublishingTarget = null;
       render();
     }
   };
@@ -1609,7 +1623,8 @@ import Layout from "../../layouts/Layout.astro";
   saveSurveyButton?.addEventListener("click", savePlan);
   reloadButton?.addEventListener("click", loadPlanner);
   refreshDiscordButton?.addEventListener("click", loadDiscordStatus);
-  publishDiscordButton?.addEventListener("click", publishDiscordRoster);
+  testDiscordButton?.addEventListener("click", () => publishDiscordRoster("test"));
+  publishDiscordButton?.addEventListener("click", () => publishDiscordRoster("announcements"));
   poolDropzone?.addEventListener("dragover", (event) => {
     const source = draggedSlug && getTeamForSlug(draggedSlug);
     if (source && !source.locked) { event.preventDefault(); poolDropzone.classList.add("is-drag-over"); }

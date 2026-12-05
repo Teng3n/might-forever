@@ -97,7 +97,7 @@ test("team post puts groups 1–2 on the 10-Man A row and groups 3–4 on the 10
   assert.equal(message.content, "");
   assert.deepEqual(message.allowed_mentions, { parse: [] });
   assert.equal(embed?.title, "20-Man Raid");
-  assert.equal(embed?.description, "**Wednesday & Thursday · 8:00–11:00 PM**");
+  assert.equal(embed?.description, "**Sunday & Monday · 8:00–11:00 PM PST**");
   assert.doesNotMatch(embed?.description ?? "", /React|✅|Monday evening/);
   assert.deepEqual(embed?.fields?.map((field) => field.name), ["10-Man A", "<:rs:123456789012345681> \u200b"]);
   assert.deepEqual(embed?.fields?.map((field) => field.inline), [true, true]);
@@ -114,6 +114,9 @@ test("team post puts groups 1–2 on the 10-Man A row and groups 3–4 on the 10
   assert.doesNotMatch(JSON.stringify(embed), /mf_role_/);
   assert.ok(embed?.fields?.every((field) => field.value.length <= 1024));
   assert.equal(embed?.footer, undefined);
+
+  const secondTeam = buildDiscordRaidTeamPost("team-b", assignments, roleEmojis);
+  assert.equal(secondTeam.embeds[0]?.description, "**Wednesday & Thursday · 8:00–11:00 PM PST**");
 });
 
 test("Discord-to-character matching ignores accents, spaces, and punctuation", () => {

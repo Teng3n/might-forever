@@ -64,7 +64,7 @@ export const buildDiscordRaidTeamPost = (
   roleEmojis: DiscordRaidRoleEmojis,
 ): DiscordRaidMessagePayload => {
   const isFirstTeam = teamId === "team-a";
-  const schedule = isFirstTeam ? "Wednesday & Thursday" : "Sunday & Monday";
+  const schedule = isFirstTeam ? "Sunday & Monday" : "Wednesday & Thursday";
   const raidGroups = [1, 2, 3, 4] as const;
   const messageRoleEmojis = {
     tank: compactDiscordEmoji(roleEmojis.tank, "rt"),
@@ -113,7 +113,7 @@ export const buildDiscordRaidTeamPost = (
       {
         title: "20-Man Raid",
         color: embedColor,
-        description: `**${schedule} · 8:00–11:00 PM**`,
+        description: `**${schedule} · 8:00–11:00 PM PST**`,
         fields: teamFields,
       },
     ],
