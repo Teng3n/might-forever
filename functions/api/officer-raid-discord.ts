@@ -73,6 +73,11 @@ interface DiscordEmoji {
 
 interface DiscordMessage {
   id: string;
+  author?: DiscordUser;
+  embeds?: Array<{
+    title?: string;
+    description?: string;
+  }>;
 }
 
 class DiscordApiError extends Error {
@@ -142,7 +147,7 @@ const discordRequest = async <T>(token: string, route: string, init: RequestInit
 const readPublication = async (db: D1Database) => db
   .prepare(`SELECT channel_id, channel_name, team_a_message_id, team_b_message_id,
                    plan_version, assignments_json, published_at, updated_at
-            FROM discord_raid_publications WHERE id = ?`)
+            FROM discord_raid_announcements WHERE id = ?`)
   .bind("default")
   .first<PublicationRow>();
 
@@ -316,6 +321,30 @@ const upsertDiscordMessage = async (
   };
 };
 
+const recoverRecentRosterMessageIds = async (token: string, channelId: string) => {
+  const [botUser, messages] = await Promise.all([
+    discordRequest<DiscordUser>(token, "/users/@me"),
+    discordRequest<DiscordMessage[]>(token, `/channels/${channelId}/messages?limit=20`),
+  ]);
+  const descriptions: Record<DiscordRaidTeamId, string> = {
+    "team-a": "**Wednesday & Thursday · 8:00–11:00 PM**",
+    "team-b": "**Sunday & Monday · 8:00–11:00 PM**",
+  };
+  const ids = {} as Partial<Record<DiscordRaidTeamId, string>>;
+
+  for (const teamId of ["team-a", "team-b"] as const) {
+    const message = messages.find((candidate) =>
+      candidate.author?.id === botUser.id
+      && candidate.embeds?.some((embed) =>
+        embed.title === "20-Man Raid" && embed.description === descriptions[teamId],
+      ),
+    );
+    if (message) ids[teamId] = message.id;
+  }
+
+  return ids;
+};
+
 const resetConfirmationReaction = async (
   token: string,
   channelId: string,
@@ -372,10 +401,10 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
 
   const channel = await resolveRaidChannel(env, token, guildId);
   const existing = await readPublication(db);
-  const existingIds = existing?.channel_id === channel.id ? {
+  const existingIds: Partial<Record<DiscordRaidTeamId, string>> = existing?.channel_id === channel.id ? {
     "team-a": existing.team_a_message_id,
     "team-b": existing.team_b_message_id,
-  } : undefined;
+  } : await recoverRecentRosterMessageIds(token, channel.id);
   const updatedAt = new Date().toISOString();
   const roleEmojis = await ensureDiscordRoleEmojis(request, token, guildId);
 
@@ -397,7 +426,7 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
 
   const publishedAt = existing?.channel_id === channel.id ? existing.published_at : updatedAt;
   await db.prepare(
-    `INSERT INTO discord_raid_publications (
+    `INSERT INTO discord_raid_announcements (
        id, channel_id, channel_name, team_a_message_id, team_b_message_id,
        plan_version, assignments_json, published_at, updated_at
      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
