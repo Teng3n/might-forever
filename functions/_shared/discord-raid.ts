@@ -84,10 +84,10 @@ export const buildDiscordRaidTeamPost = (
       healerReady: assignment.assignedRole === "Healer" || assignment.offspecHealer,
     }))).flatMap((candidate) => groupAssignmentsBySlug.get(candidate.id) ?? []);
 
-    return groupValue(groupAssignments, messageRoleEmojis, raidGroup >= 3);
+    return groupValue(groupAssignments, messageRoleEmojis, raidGroup === 2 || raidGroup === 4);
   });
 
-  const firstGroupLineCount = Math.max(groupRosters[0].split("\n").length, groupRosters[2].split("\n").length);
+  const firstRowLineCount = Math.max(groupRosters[0].split("\n").length, groupRosters[1].split("\n").length);
   const padRoster = (value: string, lineCount: number, placeholder: string) => {
     const lines = value.split("\n");
     return [...lines, ...Array(Math.max(0, lineCount - lines.length)).fill(placeholder)].join("\n");
@@ -96,12 +96,12 @@ export const buildDiscordRaidTeamPost = (
   const teamFields = [
     {
       name: "10-Man A",
-      value: `${padRoster(groupRosters[0], firstGroupLineCount, "\u200b")}\n\u200b\n${groupRosters[1]}`,
+      value: `${padRoster(groupRosters[0], firstRowLineCount, "\u200b")}\n\u200b\n**10-Man B**\n${groupRosters[2]}`,
       inline: true,
     },
     {
-      name: `${messageRoleEmojis.spacer} 10-Man B`,
-      value: `${padRoster(groupRosters[2], firstGroupLineCount, `${messageRoleEmojis.spacer} \u200b`)}\n${messageRoleEmojis.spacer} \u200b\n${groupRosters[3]}`,
+      name: `${messageRoleEmojis.spacer} \u200b`,
+      value: `${padRoster(groupRosters[1], firstRowLineCount, `${messageRoleEmojis.spacer} \u200b`)}\n${messageRoleEmojis.spacer} \u200b\n${messageRoleEmojis.spacer} \u200b\n${groupRosters[3]}`,
       inline: true,
     },
   ];

@@ -86,7 +86,7 @@ const roleEmojis = {
   spacer: "<:mf_role_spacer:123456789012345681>",
 };
 
-test("team post groups 1–2 in 10-Man A and groups 3–4 in 10-Man B", () => {
+test("team post puts groups 1–2 on the 10-Man A row and groups 3–4 on the 10-Man B row", () => {
   const message = buildDiscordRaidTeamPost(
     "team-a",
     assignments,
@@ -99,17 +99,17 @@ test("team post groups 1–2 in 10-Man A and groups 3–4 in 10-Man B", () => {
   assert.equal(embed?.title, "20-Man Raid");
   assert.equal(embed?.description, "**Wednesday & Thursday · 8:00–11:00 PM**");
   assert.doesNotMatch(embed?.description ?? "", /React|✅|Monday evening/);
-  assert.deepEqual(embed?.fields?.map((field) => field.name), ["10-Man A", "<:rs:123456789012345681> 10-Man B"]);
+  assert.deepEqual(embed?.fields?.map((field) => field.name), ["10-Man A", "<:rs:123456789012345681> \u200b"]);
   assert.deepEqual(embed?.fields?.map((field) => field.inline), [true, true]);
   assert.match(embed?.fields?.[0]?.value ?? "", /<:rh:123456789012345679> \*\*Andúin\*\*/);
   assert.match(embed?.fields?.[0]?.value ?? "", /<:rt:123456789012345678> \*\*Tengen\*\*/);
-  assert.match(embed?.fields?.[0]?.value ?? "", /\*\*Andúin\*\*\n\u200b\n<:rd:123456789012345680> \*\*Bravo\*\*/);
-  assert.doesNotMatch(embed?.fields?.[0]?.value ?? "", /\*\*Delta\*\*|\*\*Echo\*\*/);
+  assert.match(embed?.fields?.[0]?.value ?? "", /\*\*Andúin\*\*\n\u200b\n\u200b\n\*\*10-Man B\*\*\n<:rt:123456789012345678> \*\*Delta\*\*/);
+  assert.doesNotMatch(embed?.fields?.[0]?.value ?? "", /\*\*Bravo\*\*|\*\*Alpha\*\*|\*\*Charlie\*\*|\*\*Echo\*\*/);
   assert.doesNotMatch(embed?.fields?.[0]?.value ?? "", /<:mf_role_spacer:123456789012345681>/);
   assert.ok(embed?.fields?.[1]?.value.split("\n").every((line) => line.startsWith("<:rs:123456789012345681> ")));
-  assert.match(embed?.fields?.[1]?.value ?? "", /<:rt:123456789012345678> \*\*Delta\*\*\n<:rs:123456789012345681> \u200b\n<:rs:123456789012345681> \u200b\n<:rs:123456789012345681> <:rh:123456789012345679> \*\*Echo\*\*/);
-  assert.doesNotMatch(embed?.fields?.[1]?.value ?? "", /\*\*Bravo\*\*|\*\*Alpha\*\*|\*\*Charlie\*\*/);
-  assert.match(embed?.fields?.[0]?.value ?? "", /<:rd:123456789012345680> \*\*Bravo\*\* \(<:rt:123456789012345678>\)/);
+  assert.match(embed?.fields?.[1]?.value ?? "", /<:rd:123456789012345680> \*\*Bravo\*\* \(<:rt:123456789012345678>\)/);
+  assert.match(embed?.fields?.[1]?.value ?? "", /\*\*Charlie\*\*\n<:rs:123456789012345681> \u200b\n<:rs:123456789012345681> \u200b\n<:rs:123456789012345681> <:rh:123456789012345679> \*\*Echo\*\*/);
+  assert.doesNotMatch(embed?.fields?.[1]?.value ?? "", /\*\*Tengen\*\*|\*\*Andúin\*\*|\*\*Delta\*\*/);
   assert.doesNotMatch(embed?.fields?.[1]?.value ?? "", /Enhancement|T-OS|Unknown/);
   assert.doesNotMatch(JSON.stringify(embed), /mf_role_/);
   assert.ok(embed?.fields?.every((field) => field.value.length <= 1024));
