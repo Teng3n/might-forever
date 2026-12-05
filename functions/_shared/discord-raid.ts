@@ -65,10 +65,7 @@ export const buildDiscordRaidTeamPost = (
 ): DiscordRaidMessagePayload => {
   const isFirstTeam = teamId === "team-a";
   const schedule = isFirstTeam ? "Wednesday & Thursday" : "Sunday & Monday";
-  const tenPlayerTeams = [
-    [1, 2],
-    [3, 4],
-  ] as const;
+  const raidGroups = [1, 2, 3, 4] as const;
   const messageRoleEmojis = {
     tank: compactDiscordEmoji(roleEmojis.tank, "rt"),
     healer: compactDiscordEmoji(roleEmojis.healer, "rh"),
@@ -76,7 +73,7 @@ export const buildDiscordRaidTeamPost = (
     spacer: compactDiscordEmoji(roleEmojis.spacer, "rs"),
   };
 
-  const rosterRows = tenPlayerTeams.map((raidGroups) => raidGroups.map((raidGroup, columnIndex) => {
+  const groupRosters = raidGroups.map((raidGroup) => {
     const groupAssignmentsBySlug = new Map(assignments
       .filter((assignment) => assignment.raidGroup === raidGroup)
       .map((assignment) => [assignment.characterSlug, assignment]));
@@ -87,10 +84,10 @@ export const buildDiscordRaidTeamPost = (
       healerReady: assignment.assignedRole === "Healer" || assignment.offspecHealer,
     }))).flatMap((candidate) => groupAssignmentsBySlug.get(candidate.id) ?? []);
 
-    return groupValue(groupAssignments, messageRoleEmojis, columnIndex === 1);
-  }));
+    return groupValue(groupAssignments, messageRoleEmojis, raidGroup >= 3);
+  });
 
-  const firstRowLineCount = Math.max(...rosterRows[0].map((value) => value.split("\n").length));
+  const firstGroupLineCount = Math.max(groupRosters[0].split("\n").length, groupRosters[2].split("\n").length);
   const padRoster = (value: string, lineCount: number, placeholder: string) => {
     const lines = value.split("\n");
     return [...lines, ...Array(Math.max(0, lineCount - lines.length)).fill(placeholder)].join("\n");
@@ -98,13 +95,13 @@ export const buildDiscordRaidTeamPost = (
 
   const teamFields = [
     {
-      name: "10-Man",
-      value: `${padRoster(rosterRows[0][0], firstRowLineCount, "\u200b")}\n\u200b\n**10-Man**\n${rosterRows[1][0]}`,
+      name: "10-Man A",
+      value: `${padRoster(groupRosters[0], firstGroupLineCount, "\u200b")}\n\u200b\n${groupRosters[1]}`,
       inline: true,
     },
     {
-      name: "\u200b",
-      value: `${padRoster(rosterRows[0][1], firstRowLineCount, `${messageRoleEmojis.spacer} \u200b`)}\n${messageRoleEmojis.spacer} \u200b\n${messageRoleEmojis.spacer} \u200b\n${rosterRows[1][1]}`,
+      name: `${messageRoleEmojis.spacer} 10-Man B`,
+      value: `${padRoster(groupRosters[2], firstGroupLineCount, `${messageRoleEmojis.spacer} \u200b`)}\n${messageRoleEmojis.spacer} \u200b\n${groupRosters[3]}`,
       inline: true,
     },
   ];
