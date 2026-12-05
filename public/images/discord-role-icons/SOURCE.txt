@@ -1,0 +1,8 @@
+World of Warcraft UI role icons
+
+Source texture:
+https://github.com/Gethe/wow-ui-textures/blob/live/LFGFRAME/UI-LFG-ICON-PORTRAITROLES.PNG
+
+The tank, healer, and damage icons are cropped from Blizzard's
+UI-LFG-ICON-PORTRAITROLES texture and resized to 128 x 128 pixels for use as
+Discord server emojis.

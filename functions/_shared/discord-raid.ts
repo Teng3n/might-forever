@@ -3,6 +3,12 @@ import { orderRaidGroupSlots } from "../../src/lib/raidGroupOrder";
 export type DiscordRaidTeamId = "team-a" | "team-b";
 export type DiscordRaidRole = "Tank" | "Healer" | "Melee DPS" | "Ranged DPS";
 
+export interface DiscordRaidRoleEmojis {
+  tank: string;
+  healer: string;
+  damage: string;
+}
+
 export interface DiscordRaidAssignmentSnapshot {
   teamId: DiscordRaidTeamId;
   characterSlug: string;
@@ -28,27 +34,29 @@ export interface DiscordRaidMessagePayload {
 }
 
 const embedColor = 0x5b7cfa;
+const rightColumnPadding = "\u2003\u2002";
 
-const roleEmoji = (role: DiscordRaidRole, healerEmoji: string) => {
-  if (role === "Tank") return "🛡️";
-  if (role === "Healer") return healerEmoji;
-  if (role === "Melee DPS") return "⚔️";
-  return "🏹";
+const roleEmoji = (role: DiscordRaidRole, roleEmojis: DiscordRaidRoleEmojis) => {
+  if (role === "Tank") return roleEmojis.tank;
+  if (role === "Healer") return roleEmojis.healer;
+  return roleEmojis.damage;
 };
 
 const groupValue = (
   assignments: DiscordRaidAssignmentSnapshot[],
-  healerEmoji: string,
+  roleEmojis: DiscordRaidRoleEmojis,
+  indented = false,
 ) => assignments.length
-  ? assignments.map((assignment) =>
-      `${roleEmoji(assignment.assignedRole, healerEmoji)} **${assignment.characterName}**${assignment.offspecTank ? " (🛡️)" : ""}`,
-    ).join("\n")
-  : "*Open slot*";
+  ? assignments.map((assignment) => {
+      const padding = indented ? rightColumnPadding : "";
+      return `${padding}${roleEmoji(assignment.assignedRole, roleEmojis)} **${assignment.characterName}**${assignment.offspecTank ? ` (${roleEmojis.tank})` : ""}`;
+    }).join("\n")
+  : `${indented ? rightColumnPadding : ""}*Open slot*`;
 
 export const buildDiscordRaidTeamPost = (
   teamId: DiscordRaidTeamId,
   assignments: DiscordRaidAssignmentSnapshot[],
-  healerEmoji: string,
+  roleEmojis: DiscordRaidRoleEmojis,
 ): DiscordRaidMessagePayload => {
   const isFirstTeam = teamId === "team-a";
   const schedule = isFirstTeam ? "Wednesday & Thursday" : "Sunday & Monday";
@@ -63,7 +71,7 @@ export const buildDiscordRaidTeamPost = (
       value: "\u200b",
       inline: false,
     },
-    ...raidGroups.map((raidGroup) => {
+    ...raidGroups.map((raidGroup, columnIndex) => {
       const groupAssignmentsBySlug = new Map(assignments
         .filter((assignment) => assignment.raidGroup === raidGroup)
         .map((assignment) => [assignment.characterSlug, assignment]));
@@ -76,7 +84,7 @@ export const buildDiscordRaidTeamPost = (
 
       return {
         name: "\u200b",
-        value: groupValue(groupAssignments, healerEmoji),
+        value: groupValue(groupAssignments, roleEmojis, columnIndex === 1),
         inline: true,
       };
     }),

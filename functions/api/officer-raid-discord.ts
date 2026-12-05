@@ -12,6 +12,7 @@ import {
   type DiscordRaidAssignmentSnapshot,
   type DiscordRaidMessagePayload,
   type DiscordRaidRole,
+  type DiscordRaidRoleEmojis,
   type DiscordRaidTeamId,
 } from "../_shared/discord-raid";
 
@@ -63,6 +64,12 @@ interface DiscordGuildMember {
   nick?: string | null;
 }
 
+interface DiscordEmoji {
+  id: string;
+  name: string;
+  animated?: boolean;
+}
+
 interface DiscordMessage {
   id: string;
 }
@@ -82,6 +89,11 @@ const confirmationEmoji = "✅";
 const allowedRoles = new Set<DiscordRaidRole>(["Tank", "Healer", "Melee DPS", "Ranged DPS"]);
 const allowedTeams = new Set<DiscordRaidTeamId>(["team-a", "team-b"]);
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const roleEmojiAssets = [
+  { key: "tank", name: "mf_role_tank", path: "/images/discord-role-icons/tank.png" },
+  { key: "healer", name: "mf_role_healer", path: "/images/discord-role-icons/healer.png" },
+  { key: "damage", name: "mf_role_damage", path: "/images/discord-role-icons/damage.png" },
+] as const;
 
 const getDiscordConfig = (env: DiscordRaidEnv) => {
   const token = env.DISCORD_BOT_TOKEN?.trim() ?? "";
@@ -160,7 +172,49 @@ const resolveTestChannel = async (env: DiscordRaidEnv, token: string, guildId: s
   return channel;
 };
 
-const resolveHealerEmoji = () => "💚";
+const encodeBase64 = (buffer: ArrayBuffer) => {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+};
+
+const ensureDiscordRoleEmojis = async (
+  request: Request,
+  token: string,
+  guildId: string,
+): Promise<DiscordRaidRoleEmojis> => {
+  const emojis = await discordRequest<DiscordEmoji[]>(token, `/guilds/${guildId}/emojis`);
+  const emojisByName = new Map(emojis.map((emoji) => [emoji.name, emoji]));
+  const resolved = {} as Record<(typeof roleEmojiAssets)[number]["key"], DiscordEmoji>;
+  const origin = new URL(request.url).origin;
+
+  for (const asset of roleEmojiAssets) {
+    let emoji = emojisByName.get(asset.name);
+    if (!emoji) {
+      const imageResponse = await fetch(new URL(asset.path, origin));
+      if (!imageResponse.ok) {
+        throw new Error(`Could not load the ${asset.key} role icon (${imageResponse.status}).`);
+      }
+      const image = `data:image/png;base64,${encodeBase64(await imageResponse.arrayBuffer())}`;
+      emoji = await discordRequest<DiscordEmoji>(token, `/guilds/${guildId}/emojis`, {
+        method: "POST",
+        body: JSON.stringify({ name: asset.name, image }),
+      });
+      emojisByName.set(asset.name, emoji);
+    }
+    resolved[asset.key] = emoji;
+  }
+
+  return {
+    tank: `<:mf_role_tank:${resolved.tank.id}>`,
+    healer: `<:mf_role_healer:${resolved.healer.id}>`,
+    damage: `<:mf_role_damage:${resolved.damage.id}>`,
+  };
+};
 
 const parseDisplayMembers = (value: unknown) => {
   if (!Array.isArray(value) || value.length > 40) return null;
@@ -313,19 +367,19 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
     "team-b": existing.team_b_message_id,
   } : undefined;
   const updatedAt = new Date().toISOString();
-  const healerEmoji = resolveHealerEmoji();
+  const roleEmojis = await ensureDiscordRoleEmojis(request, token, guildId);
 
   const teamA = await upsertDiscordMessage(
     token,
     channel.id,
     existingIds?.["team-a"],
-    buildDiscordRaidTeamPost("team-a", assignments.filter((assignment) => assignment.teamId === "team-a"), healerEmoji),
+    buildDiscordRaidTeamPost("team-a", assignments.filter((assignment) => assignment.teamId === "team-a"), roleEmojis),
   );
   const teamB = await upsertDiscordMessage(
     token,
     channel.id,
     existingIds?.["team-b"],
-    buildDiscordRaidTeamPost("team-b", assignments.filter((assignment) => assignment.teamId === "team-b"), healerEmoji),
+    buildDiscordRaidTeamPost("team-b", assignments.filter((assignment) => assignment.teamId === "team-b"), roleEmojis),
   );
 
   await resetConfirmationReaction(token, channel.id, teamA.message.id, !teamA.created);
