@@ -147,10 +147,10 @@ const discordRequest = async <T>(token: string, route: string, init: RequestInit
   throw new DiscordApiError(429, "Discord repeatedly rate-limited the request.");
 };
 
-const readPublication = async (db: D1Database) => db
+const readPublication = async (db: D1Database, target: "announcements" | "test" = "announcements") => db
   .prepare(`SELECT channel_id, channel_name, team_a_message_id, team_b_message_id,
                    plan_version, assignments_json, published_at, updated_at
-            FROM discord_raid_announcements WHERE id = ?`)
+            FROM ${target === "test" ? "discord_raid_publications" : "discord_raid_announcements"} WHERE id = ?`)
   .bind("default")
   .first<PublicationRow>();
 
@@ -437,11 +437,13 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
   const channel = target === "test"
     ? await resolveTestRaidChannel(env, token, guildId)
     : await resolveRaidChannel(env, token, guildId);
-  const existing = target === "announcements" ? await readPublication(db) : null;
-  const existingIds: Partial<Record<DiscordRaidTeamId, string>> = existing?.channel_id === channel.id ? {
-    "team-a": existing.team_a_message_id,
-    "team-b": existing.team_b_message_id,
-  } : await recoverRecentRosterMessageIds(token, channel.id, assignments);
+  const existing = await readPublication(db, target);
+  const existingIds: Partial<Record<DiscordRaidTeamId, string>> = target === "test"
+    ? await recoverRecentRosterMessageIds(token, channel.id, assignments)
+    : existing?.channel_id === channel.id ? {
+        "team-a": existing.team_a_message_id,
+        "team-b": existing.team_b_message_id,
+      } : await recoverRecentRosterMessageIds(token, channel.id, assignments);
   const updatedAt = new Date().toISOString();
   const roleEmojis = await ensureDiscordRoleEmojis(request, token, guildId);
 
@@ -463,9 +465,8 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
   await ensureConfirmationReaction(token, channel.id, teamB.message.id);
 
   const publishedAt = existing?.channel_id === channel.id ? existing.published_at : updatedAt;
-  if (target === "announcements") {
-    await db.prepare(
-      `INSERT INTO discord_raid_announcements (
+  await db.prepare(
+    `INSERT INTO ${target === "test" ? "discord_raid_publications" : "discord_raid_announcements"} (
          id, channel_id, channel_name, team_a_message_id, team_b_message_id,
          plan_version, assignments_json, published_at, updated_at
        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -477,11 +478,10 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
          plan_version = excluded.plan_version,
          assignments_json = excluded.assignments_json,
          updated_at = excluded.updated_at`,
-    ).bind(
-      "default", channel.id, channel.name, teamA.message.id, teamB.message.id,
-      saved.version, JSON.stringify(assignments), publishedAt, updatedAt,
-    ).run();
-  }
+  ).bind(
+    "default", channel.id, channel.name, teamA.message.id, teamB.message.id,
+    saved.version, JSON.stringify(assignments), publishedAt, updatedAt,
+  ).run();
 
   const row: PublicationRow = {
     channel_id: channel.id,
@@ -505,28 +505,35 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
 };
 
 const readConfirmations = async (env: DiscordRaidEnv, db: D1Database, token: string, guildId: string) => {
-  const publication = await readPublication(db);
-  const savedPlan = await readPlan(db);
-  if (!publication || publication.channel_name !== raidChannelName) {
-    await resolveRaidChannel(env, token, guildId);
+  const [announcementPublication, testPublication, savedPlan] = await Promise.all([
+    readPublication(db, "announcements"),
+    readPublication(db, "test"),
+    readPlan(db),
+  ]);
+  const candidates = [
+    announcementPublication?.channel_name === raidChannelName
+      ? { publication: announcementPublication, target: "announcements" as const }
+      : null,
+    testPublication?.channel_name === testRaidChannelName
+      ? { publication: testPublication, target: "test" as const }
+      : null,
+  ].filter((candidate): candidate is NonNullable<typeof candidate> => Boolean(candidate));
+  candidates.sort((left, right) => Date.parse(right.publication.updated_at) - Date.parse(left.publication.updated_at));
+  if (candidates.length === 0) {
+    await Promise.all([
+      resolveRaidChannel(env, token, guildId),
+      resolveTestRaidChannel(env, token, guildId),
+    ]);
     return { publication: null, confirmations: {}, unmatchedReactors: [], stale: false };
   }
 
-  let assignments: DiscordRaidAssignmentSnapshot[];
-  try {
-    assignments = JSON.parse(publication.assignments_json) as DiscordRaidAssignmentSnapshot[];
-    if (!Array.isArray(assignments)) throw new Error("Invalid assignment snapshot.");
-  } catch {
-    throw new Error("The saved Discord raid publication is invalid. Publish the roster again.");
-  }
-
   const encodedEmoji = encodeURIComponent(confirmationEmoji);
-  const readReactionUsers = async (messageId: string) => {
+  const readReactionUsers = async (channelId: string, messageId: string) => {
     try {
       return {
         users: await discordRequest<DiscordUser[]>(
           token,
-          `/channels/${publication.channel_id}/messages/${messageId}/reactions/${encodedEmoji}?limit=100`,
+          `/channels/${channelId}/messages/${messageId}/reactions/${encodedEmoji}?limit=100`,
         ),
         missing: false,
       };
@@ -535,22 +542,75 @@ const readConfirmations = async (env: DiscordRaidEnv, db: D1Database, token: str
       return { users: [], missing: true };
     }
   };
-  const [teamAReactionResult, teamBReactionResult, guildMembers] = await Promise.all([
-    readReactionUsers(publication.team_a_message_id),
-    readReactionUsers(publication.team_b_message_id),
-    discordRequest<DiscordGuildMember[]>(token, `/guilds/${guildId}/members?limit=1000`),
-  ]);
-  if (teamAReactionResult.missing || teamBReactionResult.missing) {
+  let selected: {
+    publication: PublicationRow;
+    target: "announcements" | "test";
+    assignments: DiscordRaidAssignmentSnapshot[];
+    teamAUsers: DiscordUser[];
+    teamBUsers: DiscordUser[];
+  } | null = null;
+
+  for (const candidate of candidates) {
+    let assignments: DiscordRaidAssignmentSnapshot[];
+    try {
+      assignments = JSON.parse(candidate.publication.assignments_json) as DiscordRaidAssignmentSnapshot[];
+      if (!Array.isArray(assignments)) continue;
+    } catch {
+      continue;
+    }
+
+    let publication = candidate.publication;
+    let [teamAReactionResult, teamBReactionResult] = await Promise.all([
+      readReactionUsers(publication.channel_id, publication.team_a_message_id),
+      readReactionUsers(publication.channel_id, publication.team_b_message_id),
+    ]);
+
+    if ((teamAReactionResult.missing || teamBReactionResult.missing) && candidate.target === "test") {
+      const recoveredIds = await recoverRecentRosterMessageIds(token, publication.channel_id, assignments);
+      if (recoveredIds["team-a"] && recoveredIds["team-b"]) {
+        const repairedAt = new Date().toISOString();
+        publication = {
+          ...publication,
+          team_a_message_id: recoveredIds["team-a"],
+          team_b_message_id: recoveredIds["team-b"],
+          updated_at: repairedAt,
+        };
+        [teamAReactionResult, teamBReactionResult] = await Promise.all([
+          readReactionUsers(publication.channel_id, publication.team_a_message_id),
+          readReactionUsers(publication.channel_id, publication.team_b_message_id),
+        ]);
+        if (!teamAReactionResult.missing && !teamBReactionResult.missing) {
+          await db.prepare(
+            `UPDATE discord_raid_publications
+             SET team_a_message_id = ?, team_b_message_id = ?, updated_at = ?
+             WHERE id = ?`,
+          ).bind(publication.team_a_message_id, publication.team_b_message_id, repairedAt, "default").run();
+        }
+      }
+    }
+
+    if (teamAReactionResult.missing || teamBReactionResult.missing) continue;
+    selected = {
+      publication,
+      target: candidate.target,
+      assignments,
+      teamAUsers: teamAReactionResult.users,
+      teamBUsers: teamBReactionResult.users,
+    };
+    break;
+  }
+
+  if (!selected) {
     return {
       publication: null,
       confirmations: {},
       unmatchedReactors: [],
       stale: false,
-      message: "A previous roster post was deleted. Publish again to create fresh roster posts.",
+      message: "Previous roster posts were deleted. Publish again to create fresh roster posts.",
     };
   }
-  const teamAUsers = teamAReactionResult.users;
-  const teamBUsers = teamBReactionResult.users;
+  const { publication, assignments, teamAUsers, teamBUsers } = selected;
+  const guildMembers = await discordRequest<DiscordGuildMember[]>(token, `/guilds/${guildId}/members?limit=1000`);
 
   const guildMemberById = new Map(guildMembers.map((member) => [member.user.id, member]));
   const confirmations: Record<string, { discordUserId: string; discordName: string; teamId: DiscordRaidTeamId }> = {};

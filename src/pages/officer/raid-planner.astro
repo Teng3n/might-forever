@@ -1502,6 +1502,7 @@ import Layout from "../../layouts/Layout.astro";
     discordPublishingTarget = target;
     discordMessage = `Updating the two rosters in #${channelName}…`;
     renderDiscordPanel();
+    let refreshAfterPublish = false;
     try {
       const result = await fetchJson<{ ok: true; message: string; publication: DiscordPublication }>(
         "/api/officer-raid-discord",
@@ -1512,12 +1513,11 @@ import Layout from "../../layouts/Layout.astro";
         },
       );
       discordMessage = result.message;
-      if (target === "announcements") {
-        discordPublication = result.publication;
-        discordConfirmations.clear();
-        discordUnmatchedReactors = [];
-        discordStale = false;
-      }
+      discordPublication = result.publication;
+      discordConfirmations.clear();
+      discordUnmatchedReactors = [];
+      discordStale = false;
+      refreshAfterPublish = true;
     } catch (error) {
       discordMessage = error instanceof Error ? error.message : "Unable to publish the Discord roster.";
       window.alert(discordMessage);
@@ -1526,6 +1526,7 @@ import Layout from "../../layouts/Layout.astro";
       discordPublishingTarget = null;
       render();
     }
+    if (refreshAfterPublish) void loadDiscordStatus();
   };
 
   const loadPlanner = async () => {
@@ -1645,9 +1646,12 @@ import Layout from "../../layouts/Layout.astro";
     if (workspace) workspace.hidden = true;
     if (discordPanel) discordPanel.hidden = true;
   });
+  document.addEventListener("visibilitychange", () => {
+    if (loaded && !document.hidden) void loadDiscordStatus();
+  });
   window.setInterval(() => {
     if (loaded && !document.hidden) void loadDiscordStatus();
-  }, 60_000);
+  }, 10_000);
   const officerContent = document.querySelector<HTMLElement>("[data-officer-gated-content]");
   if (officerContent && !officerContent.hidden) void loadPlanner();
 </script>
