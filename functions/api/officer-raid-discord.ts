@@ -7,7 +7,6 @@ import {
 } from "../_shared/officer-auth";
 import type { D1Database } from "../_shared/character-history";
 import {
-  buildDiscordRaidAnnouncement,
   buildDiscordRaidTeamPost,
   isDiscordCustomEmoji,
   normalizeDiscordRaidName,
@@ -38,7 +37,6 @@ interface PlanRow {
 interface PublicationRow {
   channel_id: string;
   channel_name: string;
-  announcement_message_id: string;
   team_a_message_id: string;
   team_b_message_id: string;
   plan_version: number;
@@ -134,8 +132,8 @@ const discordRequest = async <T>(token: string, route: string, init: RequestInit
 };
 
 const readPublication = async (db: D1Database) => db
-  .prepare(`SELECT channel_id, channel_name, announcement_message_id, team_a_message_id,
-                   team_b_message_id, plan_version, assignments_json, published_at, updated_at
+  .prepare(`SELECT channel_id, channel_name, team_a_message_id, team_b_message_id,
+                   plan_version, assignments_json, published_at, updated_at
             FROM discord_raid_publications WHERE id = ?`)
   .bind("default")
   .first<PublicationRow>();
@@ -295,7 +293,6 @@ const publicationResponse = (guildId: string, row: PublicationRow) => ({
   publishedAt: row.published_at,
   updatedAt: row.updated_at,
   messages: {
-    announcement: `https://discord.com/channels/${guildId}/${row.channel_id}/${row.announcement_message_id}`,
     "team-a": `https://discord.com/channels/${guildId}/${row.channel_id}/${row.team_a_message_id}`,
     "team-b": `https://discord.com/channels/${guildId}/${row.channel_id}/${row.team_b_message_id}`,
   },
@@ -325,19 +322,12 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
   const channel = await resolveTestChannel(env, token, guildId);
   const existing = await readPublication(db);
   const existingIds = existing?.channel_id === channel.id ? {
-    announcement: existing.announcement_message_id,
     "team-a": existing.team_a_message_id,
     "team-b": existing.team_b_message_id,
   } : undefined;
   const updatedAt = new Date().toISOString();
   const healerEmoji = await resolveHealerEmoji(env, token, guildId);
 
-  const announcement = await upsertDiscordMessage(
-    token,
-    channel.id,
-    existingIds?.announcement,
-    buildDiscordRaidAnnouncement(updatedAt),
-  );
   const teamA = await upsertDiscordMessage(
     token,
     channel.id,
@@ -357,27 +347,25 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
   const publishedAt = existing?.published_at ?? updatedAt;
   await db.prepare(
     `INSERT INTO discord_raid_publications (
-       id, channel_id, channel_name, announcement_message_id, team_a_message_id, team_b_message_id,
+       id, channel_id, channel_name, team_a_message_id, team_b_message_id,
        plan_version, assignments_json, published_at, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        channel_id = excluded.channel_id,
        channel_name = excluded.channel_name,
-       announcement_message_id = excluded.announcement_message_id,
        team_a_message_id = excluded.team_a_message_id,
        team_b_message_id = excluded.team_b_message_id,
        plan_version = excluded.plan_version,
        assignments_json = excluded.assignments_json,
        updated_at = excluded.updated_at`,
   ).bind(
-    "default", channel.id, channel.name, announcement.id, teamA.id, teamB.id,
+    "default", channel.id, channel.name, teamA.id, teamB.id,
     saved.version, JSON.stringify(assignments), publishedAt, updatedAt,
   ).run();
 
   const row: PublicationRow = {
     channel_id: channel.id,
     channel_name: channel.name,
-    announcement_message_id: announcement.id,
     team_a_message_id: teamA.id,
     team_b_message_id: teamB.id,
     plan_version: saved.version,
@@ -388,7 +376,7 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
 
   return jsonResponse({
     ok: true,
-    message: `Published the announcement and both raid rosters to #${testChannelName}. Confirmations were reset.`,
+    message: `Published both raid rosters to #${testChannelName}. Confirmations were reset.`,
     publication: publicationResponse(guildId, row),
   });
 };

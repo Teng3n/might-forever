@@ -54,7 +54,7 @@ import Layout from "../../layouts/Layout.astro";
           <div>
             <p class="eyebrow">Discord · Test workflow</p>
             <h2 id="raid-discord-heading">Roster confirmations</h2>
-            <p class="info-note">Publishes the announcement and both roster posts only to <strong>#testest</strong>. Test posts never include an @everyone mention.</p>
+            <p class="info-note">Publishes only the two roster posts to <strong>#testest</strong>. Write and post the announcement separately from your own Discord account.</p>
           </div>
           <div class="raid-discord-actions">
             <button class="filter-button is-subtle" type="button" data-refresh-discord disabled>Refresh confirmations</button>
@@ -235,7 +235,7 @@ import Layout from "../../layouts/Layout.astro";
     planVersion: number;
     publishedAt: string;
     updatedAt: string;
-    messages: { announcement: string; "team-a": string; "team-b": string };
+    messages: { "team-a": string; "team-b": string };
   };
   type DiscordStatusResponse = {
     ok: true;
@@ -485,7 +485,7 @@ import Layout from "../../layouts/Layout.astro";
       discordLinks.replaceChildren();
       if (discordPublication) {
         const labels: Array<[keyof DiscordPublication["messages"], string]> = [
-          ["announcement", "Open announcement"], ["team-a", "Open Group 1 roster"], ["team-b", "Open Group 2 roster"],
+          ["team-a", "Open Group 1 roster"], ["team-b", "Open Group 2 roster"],
         ];
         for (const [key, label] of labels) {
           const link = document.createElement("a");
@@ -1484,12 +1484,12 @@ import Layout from "../../layouts/Layout.astro";
   const publishDiscordRoster = async () => {
     if (!loaded || dirty || saving || discordPublishing || !discordConfigured) return;
     const confirmed = window.confirm(
-      "Publish the announcement and both roster posts to #testest? Any existing test confirmations will be reset. @everyone will not be mentioned.",
+      "Publish only the two roster posts to #testest? Any existing test confirmations will be reset.",
     );
     if (!confirmed) return;
 
     discordPublishing = true;
-    discordMessage = "Publishing the test announcement and rosters to #testest…";
+    discordMessage = "Publishing the two test rosters to #testest…";
     renderDiscordPanel();
     try {
       const result = await fetchJson<{ ok: true; message: string; publication: DiscordPublication }>(

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  buildDiscordRaidAnnouncement,
   buildDiscordRaidTeamPost,
   normalizeDiscordRaidName,
   type DiscordRaidAssignmentSnapshot,
@@ -26,13 +25,6 @@ const assignments: DiscordRaidAssignmentSnapshot[] = [
   },
 ];
 
-test("test announcement never includes an everyone mention", () => {
-  const message = buildDiscordRaidAnnouncement("2026-12-04T20:00:00.000Z");
-  assert.equal(message.content, "");
-  assert.deepEqual(message.allowed_mentions, { parse: [] });
-  assert.match(message.embeds[0]?.fields?.[0]?.value ?? "", /8:00–11:00 PM/);
-});
-
 test("team post uses clear stacked 10-man sections and the configured healer emoji", () => {
   const message = buildDiscordRaidTeamPost(
     "team-a",
@@ -44,6 +36,8 @@ test("team post uses clear stacked 10-man sections and the configured healer emo
   const firstTenPlayerTeam = message.embeds[1];
   const secondTenPlayerTeam = message.embeds[2];
   assert.equal(message.embeds.length, 3);
+  assert.equal(message.content, "");
+  assert.deepEqual(message.allowed_mentions, { parse: [] });
   assert.match(header?.description ?? "", /8:00–11:00 PM/);
   assert.equal(firstTenPlayerTeam?.title, "10-Man Team 1");
   assert.equal(secondTenPlayerTeam?.title, "10-Man Team 2");
