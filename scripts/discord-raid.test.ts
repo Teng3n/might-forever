@@ -63,6 +63,7 @@ const roleEmojis = {
   tank: "<:mf_role_tank:123456789012345678>",
   healer: "<:mf_role_healer:123456789012345679>",
   damage: "<:mf_role_damage:123456789012345680>",
+  spacer: "<:mf_role_spacer:123456789012345681>",
 };
 
 test("team post uses one embed with two aligned, unlabeled 10-man rows", () => {
@@ -82,8 +83,8 @@ test("team post uses one embed with two aligned, unlabeled 10-man rows", () => {
   assert.deepEqual(embed?.fields?.map((field) => field.inline), [false, true, true, false, true, true]);
   assert.match(embed?.fields?.[1]?.value ?? "", /<:mf_role_healer:123456789012345679> \*\*Andúin\*\*/);
   assert.match(embed?.fields?.[1]?.value ?? "", /<:mf_role_tank:123456789012345678> \*\*Tengen\*\*/);
-  assert.doesNotMatch(embed?.fields?.[1]?.value ?? "", /^\u2003\u2002/m);
-  assert.ok(embed?.fields?.[2]?.value.split("\n").every((line) => line.startsWith("\u2003\u2002")));
+  assert.doesNotMatch(embed?.fields?.[1]?.value ?? "", /<:mf_role_spacer:123456789012345681>/);
+  assert.ok(embed?.fields?.[2]?.value.split("\n").every((line) => line.startsWith("<:mf_role_spacer:123456789012345681> ")));
   assert.deepEqual(
     embed?.fields?.[2]?.value.split("\n").map((line) => line.match(/\*\*(.+?)\*\*/)?.[1]),
     ["Bravo", "Alpha", "Charlie"],

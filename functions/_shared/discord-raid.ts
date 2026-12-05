@@ -7,6 +7,7 @@ export interface DiscordRaidRoleEmojis {
   tank: string;
   healer: string;
   damage: string;
+  spacer: string;
 }
 
 export interface DiscordRaidAssignmentSnapshot {
@@ -34,7 +35,6 @@ export interface DiscordRaidMessagePayload {
 }
 
 const embedColor = 0x5b7cfa;
-const rightColumnPadding = "\u2003\u2002";
 
 const roleEmoji = (role: DiscordRaidRole, roleEmojis: DiscordRaidRoleEmojis) => {
   if (role === "Tank") return roleEmojis.tank;
@@ -48,10 +48,10 @@ const groupValue = (
   indented = false,
 ) => assignments.length
   ? assignments.map((assignment) => {
-      const padding = indented ? rightColumnPadding : "";
+      const padding = indented ? `${roleEmojis.spacer} ` : "";
       return `${padding}${roleEmoji(assignment.assignedRole, roleEmojis)} **${assignment.characterName}**${assignment.offspecTank ? ` (${roleEmojis.tank})` : ""}`;
     }).join("\n")
-  : `${indented ? rightColumnPadding : ""}*Open slot*`;
+  : `${indented ? `${roleEmojis.spacer} ` : ""}*Open slot*`;
 
 export const buildDiscordRaidTeamPost = (
   teamId: DiscordRaidTeamId,

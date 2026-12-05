@@ -93,6 +93,7 @@ const roleEmojiAssets = [
   { key: "tank", name: "mf_role_tank", path: "/images/discord-role-icons/tank.png" },
   { key: "healer", name: "mf_role_healer", path: "/images/discord-role-icons/healer.png" },
   { key: "damage", name: "mf_role_damage", path: "/images/discord-role-icons/damage.png" },
+  { key: "spacer", name: "mf_role_spacer", path: "/images/discord-role-icons/spacer.png" },
 ] as const;
 
 const getDiscordConfig = (env: DiscordRaidEnv) => {
@@ -213,6 +214,7 @@ const ensureDiscordRoleEmojis = async (
     tank: `<:mf_role_tank:${resolved.tank.id}>`,
     healer: `<:mf_role_healer:${resolved.healer.id}>`,
     damage: `<:mf_role_damage:${resolved.damage.id}>`,
+    spacer: `<:mf_role_spacer:${resolved.spacer.id}>`,
   };
 };
 
