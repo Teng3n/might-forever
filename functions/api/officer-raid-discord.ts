@@ -233,6 +233,8 @@ const snapshotAssignments = (planJson: string, displayMembers: Map<string, strin
         : "";
       const assignedRole = assignment.assignedRole as DiscordRaidRole;
       const assignedSpec = typeof assignment.assignedSpec === "string" ? assignment.assignedSpec.trim().slice(0, 64) : "";
+      const offspecTank = assignment.offspecTank === true;
+      const offspecHealer = assignment.offspecHealer === true;
       const raidGroup = assignment.raidGroup;
       const characterName = displayMembers.get(characterSlug) ?? "";
 
@@ -241,7 +243,9 @@ const snapshotAssignments = (planJson: string, displayMembers: Map<string, strin
         (raidGroup !== 1 && raidGroup !== 2 && raidGroup !== 3 && raidGroup !== 4)
       ) return null;
 
-      snapshots.push({ teamId, characterSlug, characterName, assignedRole, assignedSpec, raidGroup });
+      snapshots.push({
+        teamId, characterSlug, characterName, assignedRole, assignedSpec, offspecTank, offspecHealer, raidGroup,
+      });
     }
   }
 

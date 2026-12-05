@@ -1,3 +1,5 @@
+import { orderRaidGroupSlots } from "../../src/lib/raidGroupOrder";
+
 export type DiscordRaidTeamId = "team-a" | "team-b";
 export type DiscordRaidRole = "Tank" | "Healer" | "Melee DPS" | "Ranged DPS";
 
@@ -7,6 +9,8 @@ export interface DiscordRaidAssignmentSnapshot {
   characterName: string;
   assignedRole: DiscordRaidRole;
   assignedSpec: string;
+  offspecTank: boolean;
+  offspecHealer: boolean;
   raidGroup: 1 | 2 | 3 | 4;
 }
 
@@ -25,13 +29,6 @@ export interface DiscordRaidMessagePayload {
 
 const embedColor = 0x5b7cfa;
 
-const roleSortOrder: Record<DiscordRaidRole, number> = {
-  Tank: 0,
-  Healer: 1,
-  "Melee DPS": 2,
-  "Ranged DPS": 3,
-};
-
 const roleEmoji = (role: DiscordRaidRole, healerEmoji: string) => {
   if (role === "Tank") return "🛡️";
   if (role === "Healer") return healerEmoji;
@@ -43,9 +40,12 @@ const groupValue = (
   assignments: DiscordRaidAssignmentSnapshot[],
   healerEmoji: string,
 ) => assignments.length
-  ? assignments.map((assignment) =>
-      `${roleEmoji(assignment.assignedRole, healerEmoji)} **${assignment.characterName}** — ${assignment.assignedSpec}`,
-    ).join("\n")
+  ? assignments.map((assignment) => {
+      const offspecs = [assignment.offspecTank ? "T-OS" : "", assignment.offspecHealer ? "H-OS" : ""]
+        .filter(Boolean)
+        .join(" · ");
+      return `${roleEmoji(assignment.assignedRole, healerEmoji)} **${assignment.characterName}** — ${assignment.assignedSpec}${offspecs ? ` · ${offspecs}` : ""}`;
+    }).join("\n")
   : "*Open slot*";
 
 export const buildDiscordRaidTeamPost = (
@@ -67,12 +67,15 @@ export const buildDiscordRaidTeamPost = (
     title: `10-Man Team ${teamNumber}`,
     color: embedColor,
     fields: raidGroups.map((raidGroup) => {
-      const groupAssignments = assignments
+      const groupAssignmentsBySlug = new Map(assignments
         .filter((assignment) => assignment.raidGroup === raidGroup)
-        .sort((left, right) =>
-          roleSortOrder[left.assignedRole] - roleSortOrder[right.assignedRole]
-          || left.characterName.localeCompare(right.characterName),
-        );
+        .map((assignment) => [assignment.characterSlug, assignment]));
+      const groupAssignments = orderRaidGroupSlots([...groupAssignmentsBySlug.values()].map((assignment) => ({
+        id: assignment.characterSlug,
+        assignedRole: assignment.assignedRole,
+        tankReady: assignment.assignedRole === "Tank" || assignment.offspecTank,
+        healerReady: assignment.assignedRole === "Healer" || assignment.offspecHealer,
+      }))).flatMap((candidate) => groupAssignmentsBySlug.get(candidate.id) ?? []);
 
       return {
         name: `Group ${raidGroup}`,

@@ -13,6 +13,8 @@ const assignments: DiscordRaidAssignmentSnapshot[] = [
     characterName: "Tengen",
     assignedRole: "Tank",
     assignedSpec: "Protection",
+    offspecTank: false,
+    offspecHealer: false,
     raidGroup: 1,
   },
   {
@@ -21,7 +23,39 @@ const assignments: DiscordRaidAssignmentSnapshot[] = [
     characterName: "Andúin",
     assignedRole: "Healer",
     assignedSpec: "Holy",
+    offspecTank: false,
+    offspecHealer: false,
     raidGroup: 1,
+  },
+  {
+    teamId: "team-a",
+    characterSlug: "bravo",
+    characterName: "Bravo",
+    assignedRole: "Melee DPS",
+    assignedSpec: "Enhancement",
+    offspecTank: true,
+    offspecHealer: false,
+    raidGroup: 2,
+  },
+  {
+    teamId: "team-a",
+    characterSlug: "charlie",
+    characterName: "Charlie",
+    assignedRole: "Ranged DPS",
+    assignedSpec: "Shadow",
+    offspecTank: false,
+    offspecHealer: false,
+    raidGroup: 2,
+  },
+  {
+    teamId: "team-a",
+    characterSlug: "alpha",
+    characterName: "Alpha",
+    assignedRole: "Healer",
+    assignedSpec: "Restoration",
+    offspecTank: false,
+    offspecHealer: false,
+    raidGroup: 2,
   },
 ];
 
@@ -44,6 +78,11 @@ test("team post uses clear stacked 10-man sections and the configured healer emo
   assert.deepEqual(firstTenPlayerTeam?.fields?.map((field) => field.inline), [false, false]);
   assert.match(firstTenPlayerTeam?.fields?.[0]?.value ?? "", /<:healer:123456789012345678> \*\*Andúin\*\*/);
   assert.match(firstTenPlayerTeam?.fields?.[0]?.value ?? "", /🛡️ \*\*Tengen\*\*/);
+  assert.deepEqual(
+    firstTenPlayerTeam?.fields?.[1]?.value.split("\n").map((line) => line.match(/\*\*(.+?)\*\*/)?.[1]),
+    ["Bravo", "Alpha", "Charlie"],
+  );
+  assert.match(firstTenPlayerTeam?.fields?.[1]?.value ?? "", /\*\*Bravo\*\* — Enhancement · T-OS/);
   assert.match(secondTenPlayerTeam?.footer?.text ?? "", /#testest/);
 });
 
