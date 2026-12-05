@@ -199,20 +199,22 @@ export const matchDiscordRaidAssignment = <T extends DiscordRaidNameAssignment>(
 
 const escapeRegularExpression = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-export const applyDiscordRaidConfirmationMarkers = (
+export const applyDiscordRaidConfirmationFormatting = (
   value: string,
   assignments: readonly DiscordRaidNameAssignment[],
   confirmedSlugs: ReadonlySet<string>,
 ) => {
   let updated = value;
-  for (const assignment of assignments) {
+  const longestNamesFirst = [...assignments]
+    .sort((left, right) => right.characterName.length - left.characterName.length);
+  for (const assignment of longestNamesFirst) {
     const namePattern = new RegExp(
-      `(\\*\\*${escapeRegularExpression(assignment.characterName)}\\*\\*)(?:\\s*✅)?`,
+      `(?:\\*\\*${escapeRegularExpression(assignment.characterName)}\\*\\*|${escapeRegularExpression(assignment.characterName)})(?:\\s*✅)?`,
       "g",
     );
     updated = updated.replace(
       namePattern,
-      (_match, boldName: string) => `${boldName}${confirmedSlugs.has(assignment.characterSlug) ? " ✅" : ""}`,
+      confirmedSlugs.has(assignment.characterSlug) ? `**${assignment.characterName}**` : assignment.characterName,
     );
   }
   return updated;

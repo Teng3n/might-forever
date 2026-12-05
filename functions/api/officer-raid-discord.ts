@@ -7,7 +7,7 @@ import {
 } from "../_shared/officer-auth";
 import type { D1Database } from "../_shared/character-history";
 import {
-  applyDiscordRaidConfirmationMarkers,
+  applyDiscordRaidConfirmationFormatting,
   buildDiscordRaidTeamPost,
   matchDiscordRaidAssignment,
   type DiscordRaidAssignmentSnapshot,
@@ -441,7 +441,7 @@ const syncTestConfirmationMarkers = async (
       ...embed,
       fields: embed.fields?.map((field) => {
         if (typeof field.value !== "string") return field;
-        const value = applyDiscordRaidConfirmationMarkers(field.value, teamAssignments, confirmedSlugs);
+        const value = applyDiscordRaidConfirmationFormatting(field.value, teamAssignments, confirmedSlugs);
         if (value !== field.value) changed = true;
         return { ...field, value };
       }),
@@ -697,13 +697,13 @@ const readConfirmations = async (env: DiscordRaidEnv, db: D1Database, token: str
   matchTeam("team-a", teamAUsers);
   matchTeam("team-b", teamBUsers);
 
-  // Test-only rollout: the existing planner poll mirrors confirmation markers into
+  // Test-only rollout: the existing planner poll mirrors confirmation formatting into
   // #testest. Discord message PATCH preserves message IDs and all reactions.
   if (testPublication?.channel_name === testRaidChannelName) {
     try {
       await syncTestConfirmationMarkers(token, testPublication, confirmations);
     } catch (error) {
-      console.error("[officer-raid-discord] Unable to sync test confirmation markers.", {
+      console.error("[officer-raid-discord] Unable to sync test confirmation formatting.", {
         message: error instanceof Error ? error.message : "Unknown error",
       });
     }

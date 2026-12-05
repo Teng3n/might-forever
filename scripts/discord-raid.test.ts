@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  applyDiscordRaidConfirmationMarkers,
+  applyDiscordRaidConfirmationFormatting,
   buildDiscordRaidTeamPost,
   matchDiscordRaidAssignment,
   normalizeDiscordRaidName,
@@ -157,20 +157,26 @@ test("Discord-to-character matching ignores accents, spaces, and punctuation", (
   assert.equal(matchDiscordRaidAssignment(matchingAssignments, ["Nobody Here"]), null);
 });
 
-test("confirmation markers are added and removed without changing the roster text", () => {
+test("only confirmed roster names are bolded and legacy checkmarks are removed", () => {
   const value = [
-    "<:rt:123456789012345678> **Tengen**",
-    "<:rd:123456789012345680> **Bravo** (<:rt:123456789012345678>)",
+    "<:rt:123456789012345678> **Tengen** ✅",
+    "<:rd:123456789012345680> **Bravo** ✅ (<:rt:123456789012345678>)",
   ].join("\n");
 
-  const confirmed = applyDiscordRaidConfirmationMarkers(value, assignments, new Set(["tengen", "bravo"]));
+  const formatted = applyDiscordRaidConfirmationFormatting(value, assignments, new Set(["tengen"]));
   assert.equal(
-    confirmed,
+    formatted,
     [
-      "<:rt:123456789012345678> **Tengen** ✅",
-      "<:rd:123456789012345680> **Bravo** ✅ (<:rt:123456789012345678>)",
+      "<:rt:123456789012345678> **Tengen**",
+      "<:rd:123456789012345680> Bravo (<:rt:123456789012345678>)",
     ].join("\n"),
   );
-  assert.equal(applyDiscordRaidConfirmationMarkers(confirmed, assignments, new Set()), value);
+  assert.equal(
+    applyDiscordRaidConfirmationFormatting(formatted, assignments, new Set(["bravo"])),
+    [
+      "<:rt:123456789012345678> Tengen",
+      "<:rd:123456789012345680> **Bravo** (<:rt:123456789012345678>)",
+    ].join("\n"),
+  );
 });
 
