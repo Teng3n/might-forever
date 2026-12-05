@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  applyDiscordRaidConfirmationMarkers,
   buildDiscordRaidTeamPost,
+  matchDiscordRaidAssignment,
   normalizeDiscordRaidName,
   type DiscordRaidAssignmentSnapshot,
 } from "../functions/_shared/discord-raid";
@@ -122,5 +124,53 @@ test("team post puts groups 1–2 on the 10-Man A row and groups 3–4 on the 10
 test("Discord-to-character matching ignores accents, spaces, and punctuation", () => {
   assert.equal(normalizeDiscordRaidName(" Andúin! "), "anduin");
   assert.equal(normalizeDiscordRaidName("Tengen-Realm"), "tengenrealm");
+
+  const matchingAssignments = [
+    ...assignments,
+    {
+      ...assignments[0],
+      characterSlug: "go-outside",
+      characterName: "Go Outside",
+      raidGroup: 3 as const,
+    },
+  ];
+  assert.equal(
+    matchDiscordRaidAssignment(matchingAssignments, ["Go Outside (Nick)"])?.characterSlug,
+    "go-outside",
+  );
+  assert.equal(
+    matchDiscordRaidAssignment(matchingAssignments, ["Raider | Go Outside"])?.characterSlug,
+    "go-outside",
+  );
+  assert.equal(
+    matchDiscordRaidAssignment(matchingAssignments, ["GoOutsideNick"])?.characterSlug,
+    "go-outside",
+  );
+  assert.equal(
+    matchDiscordRaidAssignment([{
+      ...assignments[0],
+      characterSlug: "tengen-ryn",
+      characterName: "Tengen Ryn",
+    }], ["Tengen"])?.characterSlug,
+    "tengen-ryn",
+  );
+  assert.equal(matchDiscordRaidAssignment(matchingAssignments, ["Nobody Here"]), null);
+});
+
+test("confirmation markers are added and removed without changing the roster text", () => {
+  const value = [
+    "<:rt:123456789012345678> **Tengen**",
+    "<:rd:123456789012345680> **Bravo** (<:rt:123456789012345678>)",
+  ].join("\n");
+
+  const confirmed = applyDiscordRaidConfirmationMarkers(value, assignments, new Set(["tengen", "bravo"]));
+  assert.equal(
+    confirmed,
+    [
+      "<:rt:123456789012345678> **Tengen** ✅",
+      "<:rd:123456789012345680> **Bravo** ✅ (<:rt:123456789012345678>)",
+    ].join("\n"),
+  );
+  assert.equal(applyDiscordRaidConfirmationMarkers(confirmed, assignments, new Set()), value);
 });
 

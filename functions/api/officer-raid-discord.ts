@@ -7,8 +7,9 @@ import {
 } from "../_shared/officer-auth";
 import type { D1Database } from "../_shared/character-history";
 import {
+  applyDiscordRaidConfirmationMarkers,
   buildDiscordRaidTeamPost,
-  normalizeDiscordRaidName,
+  matchDiscordRaidAssignment,
   type DiscordRaidAssignmentSnapshot,
   type DiscordRaidMessagePayload,
   type DiscordRaidRole,
@@ -75,12 +76,21 @@ interface DiscordEmoji {
 interface DiscordMessage {
   id: string;
   author?: DiscordUser;
+  content?: string;
   embeds?: Array<{
     title?: string;
     description?: string;
-    fields?: Array<{ value?: string }>;
+    color?: number;
+    fields?: Array<{ name?: string; value?: string; inline?: boolean }>;
+    footer?: { text?: string };
+    timestamp?: string;
   }>;
 }
+
+type DiscordConfirmationMap = Record<
+  string,
+  { discordUserId: string; discordName: string; teamId: DiscordRaidTeamId }
+>;
 
 class DiscordApiError extends Error {
   status: number;
@@ -398,6 +408,55 @@ const ensureConfirmationReaction = async (
   });
 };
 
+const syncTestConfirmationMarkers = async (
+  token: string,
+  publication: PublicationRow,
+  confirmations: DiscordConfirmationMap,
+) => {
+  let assignments: DiscordRaidAssignmentSnapshot[];
+  try {
+    assignments = JSON.parse(publication.assignments_json) as DiscordRaidAssignmentSnapshot[];
+    if (!Array.isArray(assignments)) return;
+  } catch {
+    return;
+  }
+
+  const confirmedSlugs = new Set(Object.keys(confirmations));
+  for (const teamId of ["team-a", "team-b"] as const) {
+    const messageId = teamId === "team-a" ? publication.team_a_message_id : publication.team_b_message_id;
+    let message: DiscordMessage;
+    try {
+      message = await discordRequest<DiscordMessage>(
+        token,
+        `/channels/${publication.channel_id}/messages/${messageId}`,
+      );
+    } catch (error) {
+      if (error instanceof DiscordApiError && error.status === 404) continue;
+      throw error;
+    }
+
+    let changed = false;
+    const teamAssignments = assignments.filter((assignment) => assignment.teamId === teamId);
+    const embeds = (message.embeds ?? []).map((embed) => ({
+      ...embed,
+      fields: embed.fields?.map((field) => {
+        if (typeof field.value !== "string") return field;
+        const value = applyDiscordRaidConfirmationMarkers(field.value, teamAssignments, confirmedSlugs);
+        if (value !== field.value) changed = true;
+        return { ...field, value };
+      }),
+    }));
+
+    if (changed) {
+      await discordRequest<DiscordMessage>(
+        token,
+        `/channels/${publication.channel_id}/messages/${messageId}`,
+        { method: "PATCH", body: JSON.stringify({ embeds }) },
+      );
+    }
+  }
+};
+
 const publicationResponse = (guildId: string, row: PublicationRow) => ({
   channelId: row.channel_id,
   channelName: row.channel_name,
@@ -510,6 +569,8 @@ const readConfirmations = async (env: DiscordRaidEnv, db: D1Database, token: str
     readPublication(db, "test"),
     readPlan(db),
   ]);
+  // Published announcements are the source of truth once their messages exist;
+  // deleted or not-yet-published announcements fall back to #testest reactions.
   const candidates = [
     announcementPublication?.channel_name === raidChannelName
       ? { publication: announcementPublication, target: "announcements" as const }
@@ -518,7 +579,6 @@ const readConfirmations = async (env: DiscordRaidEnv, db: D1Database, token: str
       ? { publication: testPublication, target: "test" as const }
       : null,
   ].filter((candidate): candidate is NonNullable<typeof candidate> => Boolean(candidate));
-  candidates.sort((left, right) => Date.parse(right.publication.updated_at) - Date.parse(left.publication.updated_at));
   if (candidates.length === 0) {
     await Promise.all([
       resolveRaidChannel(env, token, guildId),
@@ -613,43 +673,22 @@ const readConfirmations = async (env: DiscordRaidEnv, db: D1Database, token: str
   const guildMembers = await discordRequest<DiscordGuildMember[]>(token, `/guilds/${guildId}/members?limit=1000`);
 
   const guildMemberById = new Map(guildMembers.map((member) => [member.user.id, member]));
-  const confirmations: Record<string, { discordUserId: string; discordName: string; teamId: DiscordRaidTeamId }> = {};
+  const confirmations: DiscordConfirmationMap = {};
   const unmatchedReactors: Array<{ discordUserId: string; discordName: string; teamId: DiscordRaidTeamId }> = [];
 
   const matchTeam = (teamId: DiscordRaidTeamId, users: DiscordUser[]) => {
-    const aliases = new Map<string, DiscordRaidAssignmentSnapshot[]>();
-    for (const assignment of assignments.filter((candidate) => candidate.teamId === teamId)) {
-      const values = new Set([
-        assignment.characterName,
-        assignment.characterName.split(/\s+/)[0] ?? "",
-        assignment.characterSlug,
-        assignment.characterSlug.split("-")[0] ?? "",
-      ]);
-      for (const value of values) {
-        const key = normalizeDiscordRaidName(value);
-        if (!key) continue;
-        aliases.set(key, [...(aliases.get(key) ?? []), assignment]);
-      }
-    }
+    const teamAssignments = assignments.filter((candidate) => candidate.teamId === teamId);
 
     for (const user of users.filter((candidate) => !candidate.bot)) {
       const member = guildMemberById.get(user.id);
       const names = [member?.nick, member?.user.global_name, user.global_name, user.username]
         .filter((value): value is string => Boolean(value));
-      const matches = new Map<string, DiscordRaidAssignmentSnapshot>();
-      for (const name of names) {
-        for (const assignment of aliases.get(normalizeDiscordRaidName(name)) ?? []) {
-          matches.set(assignment.characterSlug, assignment);
-        }
-      }
+      const assignment = matchDiscordRaidAssignment(teamAssignments, names);
 
       const discordName = member?.nick ?? member?.user.global_name ?? user.global_name ?? user.username;
-      if (matches.size === 1) {
-        const [assignment] = matches.values();
-        if (!confirmations[assignment.characterSlug]) {
-          confirmations[assignment.characterSlug] = { discordUserId: user.id, discordName, teamId };
-          continue;
-        }
+      if (assignment && !confirmations[assignment.characterSlug]) {
+        confirmations[assignment.characterSlug] = { discordUserId: user.id, discordName, teamId };
+        continue;
       }
       unmatchedReactors.push({ discordUserId: user.id, discordName, teamId });
     }
@@ -657,6 +696,18 @@ const readConfirmations = async (env: DiscordRaidEnv, db: D1Database, token: str
 
   matchTeam("team-a", teamAUsers);
   matchTeam("team-b", teamBUsers);
+
+  // Test-only rollout: the existing planner poll mirrors confirmation markers into
+  // #testest. Discord message PATCH preserves message IDs and all reactions.
+  if (testPublication?.channel_name === testRaidChannelName) {
+    try {
+      await syncTestConfirmationMarkers(token, testPublication, confirmations);
+    } catch (error) {
+      console.error("[officer-raid-discord] Unable to sync test confirmation markers.", {
+        message: error instanceof Error ? error.message : "Unknown error",
+      });
+    }
+  }
 
   return {
     publication: publicationResponse(guildId, publication),
