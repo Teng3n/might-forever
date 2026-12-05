@@ -86,7 +86,7 @@ class DiscordApiError extends Error {
 }
 
 const apiBase = "https://discord.com/api/v10";
-const testChannelName = "testtest";
+const testChannelName = "testest";
 const confirmationEmoji = "✅";
 const allowedRoles = new Set<DiscordRaidRole>(["Tank", "Healer", "Melee DPS", "Ranged DPS"]);
 const allowedTeams = new Set<DiscordRaidTeamId>(["team-a", "team-b"]);
@@ -157,13 +157,13 @@ const resolveTestChannel = async (env: DiscordRaidEnv, token: string, guildId: s
       candidate.name === testChannelName && (candidate.type === 0 || candidate.type === 5),
     );
     if (matches.length > 1) {
-      throw new Error("More than one Discord channel is named #testtest. Configure DISCORD_RAID_TEST_CHANNEL_ID.");
+      throw new Error(`More than one Discord channel is named #${testChannelName}. Configure DISCORD_RAID_TEST_CHANNEL_ID.`);
     }
     channel = matches[0];
   }
 
   if (!channel || channel.guild_id !== guildId || channel.name !== testChannelName || (channel.type !== 0 && channel.type !== 5)) {
-    throw new Error("Discord raid testing is locked to a text channel named #testtest in the configured guild.");
+    throw new Error(`Discord raid testing is locked to a text channel named #${testChannelName} in the configured guild.`);
   }
 
   return channel;
@@ -388,15 +388,16 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
 
   return jsonResponse({
     ok: true,
-    message: "Published the announcement and both raid rosters to #testtest. Confirmations were reset.",
+    message: `Published the announcement and both raid rosters to #${testChannelName}. Confirmations were reset.`,
     publication: publicationResponse(guildId, row),
   });
 };
 
-const readConfirmations = async (db: D1Database, token: string, guildId: string) => {
+const readConfirmations = async (env: DiscordRaidEnv, db: D1Database, token: string, guildId: string) => {
   const publication = await readPublication(db);
   const savedPlan = await readPlan(db);
   if (!publication) {
+    await resolveTestChannel(env, token, guildId);
     return { publication: null, confirmations: {}, unmatchedReactors: [], stale: false };
   }
 
@@ -496,7 +497,7 @@ export const onRequest = async ({ request, env }: PagesContext) => {
           ok: true,
           configured: false,
           channelName: testChannelName,
-          message: "Configure DISCORD_BOT_TOKEN and DISCORD_GUILD_ID to publish to #testtest.",
+          message: `Configure DISCORD_BOT_TOKEN and DISCORD_GUILD_ID to publish to #${testChannelName}.`,
           publication: null,
           confirmations: {},
           unmatchedReactors: [],
@@ -511,7 +512,7 @@ export const onRequest = async ({ request, env }: PagesContext) => {
       ok: true,
       configured: true,
       channelName: testChannelName,
-      ...await readConfirmations(env.HISTORY_DB, token, guildId),
+      ...await readConfirmations(env, env.HISTORY_DB, token, guildId),
     });
   } catch (error) {
     console.error("[officer-raid-discord] Request failed.", {

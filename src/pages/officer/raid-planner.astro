@@ -54,11 +54,11 @@ import Layout from "../../layouts/Layout.astro";
           <div>
             <p class="eyebrow">Discord · Test workflow</p>
             <h2 id="raid-discord-heading">Roster confirmations</h2>
-            <p class="info-note">Publishes the announcement and both roster posts only to <strong>#testtest</strong>. Test posts never include an @everyone mention.</p>
+            <p class="info-note">Publishes the announcement and both roster posts only to <strong>#testest</strong>. Test posts never include an @everyone mention.</p>
           </div>
           <div class="raid-discord-actions">
             <button class="filter-button is-subtle" type="button" data-refresh-discord disabled>Refresh confirmations</button>
-            <button class="filter-button" type="button" data-publish-discord disabled>Publish test to #testtest</button>
+            <button class="filter-button" type="button" data-publish-discord disabled>Publish test to #testest</button>
           </div>
         </div>
         <div class="raid-discord-summary">
@@ -465,10 +465,10 @@ import Layout from "../../layouts/Layout.astro";
     if (publishDiscordButton) {
       publishDiscordButton.disabled = !loaded || dirty || saving || discordLoading || discordPublishing || !discordConfigured || assignments.length === 0;
       publishDiscordButton.textContent = discordPublishing
-        ? "Publishing to #testtest…"
+        ? "Publishing to #testest…"
         : discordPublication
-          ? "Update test posts in #testtest"
-          : "Publish test to #testtest";
+          ? "Update test posts in #testest"
+          : "Publish test to #testest";
     }
 
     if (discordStatus) {
@@ -478,7 +478,7 @@ import Layout from "../../layouts/Layout.astro";
           ? "Discord test publishing is not configured."
           : discordPublication
             ? `Last published ${formatTimestamp(discordPublication.updatedAt).replace("Saved ", "")} · #${discordPublication.channelName}`
-            : "Ready to publish the saved roster to #testtest.");
+            : "Ready to publish the saved roster to #testest.");
     }
 
     if (discordLinks) {
@@ -1484,12 +1484,12 @@ import Layout from "../../layouts/Layout.astro";
   const publishDiscordRoster = async () => {
     if (!loaded || dirty || saving || discordPublishing || !discordConfigured) return;
     const confirmed = window.confirm(
-      "Publish the announcement and both roster posts to #testtest? Any existing test confirmations will be reset. @everyone will not be mentioned.",
+      "Publish the announcement and both roster posts to #testest? Any existing test confirmations will be reset. @everyone will not be mentioned.",
     );
     if (!confirmed) return;
 
     discordPublishing = true;
-    discordMessage = "Publishing the test announcement and rosters to #testtest…";
+    discordMessage = "Publishing the test announcement and rosters to #testest…";
     renderDiscordPanel();
     try {
       const result = await fetchJson<{ ok: true; message: string; publication: DiscordPublication }>(
@@ -1507,6 +1507,7 @@ import Layout from "../../layouts/Layout.astro";
       discordStale = false;
     } catch (error) {
       discordMessage = error instanceof Error ? error.message : "Unable to publish the Discord test roster.";
+      window.alert(discordMessage);
     } finally {
       discordPublishing = false;
       render();
