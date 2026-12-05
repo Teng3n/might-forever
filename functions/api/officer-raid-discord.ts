@@ -336,13 +336,13 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
     token,
     channel.id,
     existingIds?.["team-a"],
-    buildDiscordRaidTeamPost("team-a", assignments.filter((assignment) => assignment.teamId === "team-a"), healerEmoji, updatedAt),
+    buildDiscordRaidTeamPost("team-a", assignments.filter((assignment) => assignment.teamId === "team-a"), healerEmoji),
   );
   const teamB = await upsertDiscordMessage(
     token,
     channel.id,
     existingIds?.["team-b"],
-    buildDiscordRaidTeamPost("team-b", assignments.filter((assignment) => assignment.teamId === "team-b"), healerEmoji, updatedAt),
+    buildDiscordRaidTeamPost("team-b", assignments.filter((assignment) => assignment.teamId === "team-b"), healerEmoji),
   );
 
   await resetConfirmationReaction(token, channel.id, teamA.id);

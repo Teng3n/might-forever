@@ -40,31 +40,25 @@ const groupValue = (
   assignments: DiscordRaidAssignmentSnapshot[],
   healerEmoji: string,
 ) => assignments.length
-  ? assignments.map((assignment) => {
-      const offspecs = [assignment.offspecTank ? "T-OS" : "", assignment.offspecHealer ? "H-OS" : ""]
-        .filter(Boolean)
-        .join(" · ");
-      return `${roleEmoji(assignment.assignedRole, healerEmoji)} **${assignment.characterName}** — ${assignment.assignedSpec}${offspecs ? ` · ${offspecs}` : ""}`;
-    }).join("\n")
+  ? assignments.map((assignment) =>
+      `${roleEmoji(assignment.assignedRole, healerEmoji)} **${assignment.characterName}**${assignment.offspecTank ? " (🛡️)" : ""}`,
+    ).join("\n")
   : "*Open slot*";
 
 export const buildDiscordRaidTeamPost = (
   teamId: DiscordRaidTeamId,
   assignments: DiscordRaidAssignmentSnapshot[],
   healerEmoji: string,
-  publishedAt: string,
 ): DiscordRaidMessagePayload => {
   const isFirstTeam = teamId === "team-a";
-  const raidGroupNumber = isFirstTeam ? 1 : 2;
   const schedule = isFirstTeam ? "Wednesday & Thursday" : "Sunday & Monday";
-  const tenPlayerOffset = isFirstTeam ? 1 : 3;
   const tenPlayerTeams = [
-    { teamNumber: tenPlayerOffset, raidGroups: [1, 2] as const },
-    { teamNumber: tenPlayerOffset + 1, raidGroups: [3, 4] as const },
-  ];
+    [1, 2],
+    [3, 4],
+  ] as const;
 
-  const teamEmbeds = tenPlayerTeams.map(({ teamNumber, raidGroups }, index) => ({
-    title: `10-Man Team ${teamNumber}`,
+  const teamEmbeds = tenPlayerTeams.map((raidGroups) => ({
+    title: "10-Man",
     color: embedColor,
     fields: raidGroups.map((raidGroup) => {
       const groupAssignmentsBySlug = new Map(assignments
@@ -78,17 +72,11 @@ export const buildDiscordRaidTeamPost = (
       }))).flatMap((candidate) => groupAssignmentsBySlug.get(candidate.id) ?? []);
 
       return {
-        name: `Group ${raidGroup}`,
+        name: "\u200b",
         value: groupValue(groupAssignments, healerEmoji),
-        inline: false,
+        inline: true,
       };
     }),
-    ...(index === tenPlayerTeams.length - 1
-      ? {
-          footer: { text: "✅ means you reviewed the assignment and can attend · Test post in #testest" },
-          timestamp: publishedAt,
-        }
-      : {}),
   }));
 
   return {
@@ -96,13 +84,9 @@ export const buildDiscordRaidTeamPost = (
     allowed_mentions: { parse: [] },
     embeds: [
       {
-        title: `20-Man Raid Group ${raidGroupNumber} — ${schedule}`,
+        title: "20-Man Raid",
         color: embedColor,
-        description: [
-          "**Raid time: 8:00–11:00 PM**",
-          isFirstTeam ? "" : "Sunday begins with the 40-man raid at 8:00 PM; Group 2 transitions afterward.",
-          "React with ✅ below by **Monday evening** to confirm that you reviewed your assignment and can attend both scheduled days.",
-        ].filter(Boolean).join("\n\n"),
+        description: `**${schedule} · 8:00–11:00 PM**`,
       },
       ...teamEmbeds,
     ],
