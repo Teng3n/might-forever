@@ -445,17 +445,18 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
   const updatedAt = new Date().toISOString();
   const roleEmojis = await ensureDiscordRoleEmojis(request, token, guildId);
 
-  const teamA = await upsertDiscordMessage(
-    token,
-    channel.id,
-    existingIds?.["team-a"],
-    buildDiscordRaidTeamPost("team-a", assignments.filter((assignment) => assignment.teamId === "team-a"), roleEmojis),
-  );
+  // Post in WoW reset-week order: Wednesday/Thursday first, then Sunday/Monday.
   const teamB = await upsertDiscordMessage(
     token,
     channel.id,
     existingIds?.["team-b"],
     buildDiscordRaidTeamPost("team-b", assignments.filter((assignment) => assignment.teamId === "team-b"), roleEmojis),
+  );
+  const teamA = await upsertDiscordMessage(
+    token,
+    channel.id,
+    existingIds?.["team-a"],
+    buildDiscordRaidTeamPost("team-a", assignments.filter((assignment) => assignment.teamId === "team-a"), roleEmojis),
   );
 
   await ensureConfirmationReaction(token, channel.id, teamA.message.id);
