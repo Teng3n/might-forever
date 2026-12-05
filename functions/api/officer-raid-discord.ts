@@ -50,6 +50,7 @@ interface DiscordChannel {
   guild_id?: string;
   name: string;
   type: number;
+  parent_id?: string | null;
 }
 
 interface DiscordUser {
@@ -85,6 +86,7 @@ class DiscordApiError extends Error {
 
 const apiBase = "https://discord.com/api/v10";
 const raidChannelName = "announcements";
+const raidChannelCategoryName = "Guild";
 const confirmationEmoji = "✅";
 const allowedRoles = new Set<DiscordRaidRole>(["Tank", "Healer", "Melee DPS", "Ranged DPS"]);
 const allowedTeams = new Set<DiscordRaidTeamId>(["team-a", "team-b"]);
@@ -151,23 +153,29 @@ const readPlan = async (db: D1Database) => db
 
 const resolveRaidChannel = async (env: DiscordRaidEnv, token: string, guildId: string) => {
   const configuredId = env.DISCORD_RAID_CHANNEL_ID?.trim();
-  let channel: DiscordChannel | undefined;
+  const channels = await discordRequest<DiscordChannel[]>(token, `/guilds/${guildId}/channels`);
+  const guildCategoryIds = new Set(channels
+    .filter((candidate) => candidate.type === 4 && candidate.name === raidChannelCategoryName)
+    .map((candidate) => candidate.id));
+  const matches = channels.filter((candidate) =>
+    candidate.name === raidChannelName
+    && (candidate.type === 0 || candidate.type === 5)
+    && Boolean(candidate.parent_id && guildCategoryIds.has(candidate.parent_id)),
+  );
+  const channel = configuredId
+    ? matches.find((candidate) => candidate.id === configuredId)
+    : matches[0];
 
-  if (configuredId) {
-    channel = await discordRequest<DiscordChannel>(token, `/channels/${configuredId}`);
-  } else {
-    const channels = await discordRequest<DiscordChannel[]>(token, `/guilds/${guildId}/channels`);
-    const matches = channels.filter((candidate) =>
-      candidate.name === raidChannelName && (candidate.type === 0 || candidate.type === 5),
+  if (!configuredId && matches.length > 1) {
+    throw new Error(
+      `More than one #${raidChannelName} channel is under the ${raidChannelCategoryName} category. Configure DISCORD_RAID_CHANNEL_ID.`,
     );
-    if (matches.length > 1) {
-      throw new Error(`More than one Discord channel is named #${raidChannelName}. Configure DISCORD_RAID_CHANNEL_ID.`);
-    }
-    channel = matches[0];
   }
 
   if (!channel || channel.guild_id !== guildId || channel.name !== raidChannelName || (channel.type !== 0 && channel.type !== 5)) {
-    throw new Error(`Discord raid publishing is locked to a text channel named #${raidChannelName} in the configured guild.`);
+    throw new Error(
+      `Discord raid publishing is locked to #${raidChannelName} under the ${raidChannelCategoryName} category in the configured guild.`,
+    );
   }
 
   return channel;
