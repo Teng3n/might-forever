@@ -65,29 +65,38 @@ export const buildDiscordRaidTeamPost = (
     [3, 4],
   ] as const;
 
-  const teamFields = tenPlayerTeams.flatMap((raidGroups, teamIndex) => {
-    const rosterFields = raidGroups.map((raidGroup, columnIndex) => {
-      const groupAssignmentsBySlug = new Map(assignments
-        .filter((assignment) => assignment.raidGroup === raidGroup)
-        .map((assignment) => [assignment.characterSlug, assignment]));
-      const groupAssignments = orderRaidGroupSlots([...groupAssignmentsBySlug.values()].map((assignment) => ({
-        id: assignment.characterSlug,
-        assignedRole: assignment.assignedRole,
-        tankReady: assignment.assignedRole === "Tank" || assignment.offspecTank,
-        healerReady: assignment.assignedRole === "Healer" || assignment.offspecHealer,
-      }))).flatMap((candidate) => groupAssignmentsBySlug.get(candidate.id) ?? []);
+  const rosterRows = tenPlayerTeams.map((raidGroups) => raidGroups.map((raidGroup, columnIndex) => {
+    const groupAssignmentsBySlug = new Map(assignments
+      .filter((assignment) => assignment.raidGroup === raidGroup)
+      .map((assignment) => [assignment.characterSlug, assignment]));
+    const groupAssignments = orderRaidGroupSlots([...groupAssignmentsBySlug.values()].map((assignment) => ({
+      id: assignment.characterSlug,
+      assignedRole: assignment.assignedRole,
+      tankReady: assignment.assignedRole === "Tank" || assignment.offspecTank,
+      healerReady: assignment.assignedRole === "Healer" || assignment.offspecHealer,
+    }))).flatMap((candidate) => groupAssignmentsBySlug.get(candidate.id) ?? []);
 
-      return {
-        name: columnIndex === 0 ? "10-Man" : "\u200b",
-        value: groupValue(groupAssignments, roleEmojis, columnIndex === 1),
-        inline: true,
-      };
-    });
+    return groupValue(groupAssignments, roleEmojis, columnIndex === 1);
+  }));
 
-    return teamIndex === 0
-      ? [...rosterFields, { name: "\u200b", value: "\u200b", inline: false }]
-      : rosterFields;
-  });
+  const firstRowLineCount = Math.max(...rosterRows[0].map((value) => value.split("\n").length));
+  const padRoster = (value: string, lineCount: number, placeholder: string) => {
+    const lines = value.split("\n");
+    return [...lines, ...Array(Math.max(0, lineCount - lines.length)).fill(placeholder)].join("\n");
+  };
+
+  const teamFields = [
+    {
+      name: "10-Man",
+      value: `${padRoster(rosterRows[0][0], firstRowLineCount, "\u200b")}\n**10-Man**\n${rosterRows[1][0]}`,
+      inline: true,
+    },
+    {
+      name: "\u200b",
+      value: `${padRoster(rosterRows[0][1], firstRowLineCount, `${roleEmojis.spacer} \u200b`)}\n${roleEmojis.spacer} \u200b\n${rosterRows[1][1]}`,
+      inline: true,
+    },
+  ];
 
   return {
     content: "",
