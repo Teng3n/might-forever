@@ -85,14 +85,16 @@ test("team post uses one embed with two compact, aligned 10-man rows", () => {
   assert.match(embed?.fields?.[0]?.value ?? "", /<:mf_role_tank:123456789012345678> \*\*Tengen\*\*/);
   assert.match(embed?.fields?.[0]?.value ?? "", /\u200b\n\*\*10-Man\*\*\n\*Open slot\*/);
   assert.doesNotMatch(embed?.fields?.[0]?.value ?? "", /<:mf_role_spacer:123456789012345681>/);
-  assert.ok(embed?.fields?.[1]?.value.split("\n").every((line) => line.startsWith("<:mf_role_spacer:123456789012345681> ")));
+  assert.ok(embed?.fields?.[1]?.value.split("\n").every((line) => line.startsWith("\u2003\u2003")));
+  assert.doesNotMatch(embed?.fields?.[1]?.value ?? "", /<:mf_role_spacer:123456789012345681>/);
   assert.deepEqual(
     embed?.fields?.[1]?.value.split("\n").slice(0, 3).map((line) => line.match(/\*\*(.+?)\*\*/)?.[1]),
     ["Bravo", "Alpha", "Charlie"],
   );
-  assert.match(embed?.fields?.[1]?.value ?? "", /\*\*Charlie\*\*\n<:mf_role_spacer:123456789012345681> \u200b\n<:mf_role_spacer:123456789012345681> \*Open slot\*/);
+  assert.match(embed?.fields?.[1]?.value ?? "", /\*\*Charlie\*\*\n\u2003\u2003\u200b\n\u2003\u2003\*Open slot\*/);
   assert.match(embed?.fields?.[1]?.value ?? "", /<:mf_role_damage:123456789012345680> \*\*Bravo\*\* \(<:mf_role_tank:123456789012345678>\)/);
   assert.doesNotMatch(embed?.fields?.[1]?.value ?? "", /Enhancement|T-OS|Unknown/);
+  assert.ok(embed?.fields?.every((field) => field.value.length <= 1024));
   assert.equal(embed?.footer, undefined);
 });
 

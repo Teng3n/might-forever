@@ -35,6 +35,7 @@ export interface DiscordRaidMessagePayload {
 }
 
 const embedColor = 0x5b7cfa;
+const rightColumnIndent = "\u2003\u2003";
 
 const roleEmoji = (role: DiscordRaidRole, roleEmojis: DiscordRaidRoleEmojis) => {
   if (role === "Tank") return roleEmojis.tank;
@@ -48,10 +49,10 @@ const groupValue = (
   indented = false,
 ) => assignments.length
   ? assignments.map((assignment) => {
-      const padding = indented ? `${roleEmojis.spacer} ` : "";
+      const padding = indented ? rightColumnIndent : "";
       return `${padding}${roleEmoji(assignment.assignedRole, roleEmojis)} **${assignment.characterName}**${assignment.offspecTank ? ` (${roleEmojis.tank})` : ""}`;
     }).join("\n")
-  : `${indented ? `${roleEmojis.spacer} ` : ""}*Open slot*`;
+  : `${indented ? rightColumnIndent : ""}*Open slot*`;
 
 export const buildDiscordRaidTeamPost = (
   teamId: DiscordRaidTeamId,
@@ -93,7 +94,7 @@ export const buildDiscordRaidTeamPost = (
     },
     {
       name: "\u200b",
-      value: `${padRoster(rosterRows[0][1], firstRowLineCount, `${roleEmojis.spacer} \u200b`)}\n${roleEmojis.spacer} \u200b\n${rosterRows[1][1]}`,
+      value: `${padRoster(rosterRows[0][1], firstRowLineCount, `${rightColumnIndent}\u200b`)}\n${rightColumnIndent}\u200b\n${rosterRows[1][1]}`,
       inline: true,
     },
   ];
