@@ -59,36 +59,31 @@ const assignments: DiscordRaidAssignmentSnapshot[] = [
   },
 ];
 
-test("team post uses unlabeled, visually separated two-column 10-man sections", () => {
+test("team post uses one embed with two aligned, unlabeled 10-man rows", () => {
   const message = buildDiscordRaidTeamPost(
     "team-a",
     assignments,
-    "➕",
+    "💚",
   );
-  const header = message.embeds[0];
-  const firstTenPlayerTeam = message.embeds[1];
-  const secondTenPlayerTeam = message.embeds[2];
-  assert.equal(message.embeds.length, 3);
+  const embed = message.embeds[0];
+  assert.equal(message.embeds.length, 1);
   assert.equal(message.content, "");
   assert.deepEqual(message.allowed_mentions, { parse: [] });
-  assert.equal(header?.title, "20-Man Raid");
-  assert.equal(header?.description, "**Wednesday & Thursday · 8:00–11:00 PM**");
-  assert.doesNotMatch(header?.description ?? "", /React|✅|Monday evening/);
-  assert.equal(firstTenPlayerTeam?.title, "10-Man");
-  assert.equal(secondTenPlayerTeam?.title, "10-Man");
-  assert.deepEqual(firstTenPlayerTeam?.fields?.map((field) => field.name), ["\u200b", "\u200b"]);
-  assert.deepEqual(firstTenPlayerTeam?.fields?.map((field) => field.inline), [true, true]);
-  assert.match(firstTenPlayerTeam?.fields?.[0]?.value ?? "", /➕ \*\*Andúin\*\*/);
-  assert.match(firstTenPlayerTeam?.fields?.[0]?.value ?? "", /🛡️ \*\*Tengen\*\*/);
-  assert.doesNotMatch(firstTenPlayerTeam?.fields?.[0]?.value ?? "", /^┃ /m);
-  assert.ok(firstTenPlayerTeam?.fields?.[1]?.value.split("\n").every((line) => line.startsWith("┃ ")));
+  assert.equal(embed?.title, "20-Man Raid");
+  assert.equal(embed?.description, "**Wednesday & Thursday · 8:00–11:00 PM**");
+  assert.doesNotMatch(embed?.description ?? "", /React|✅|Monday evening/);
+  assert.deepEqual(embed?.fields?.map((field) => field.name), ["10-Man", "\u200b", "\u200b", "10-Man", "\u200b", "\u200b"]);
+  assert.deepEqual(embed?.fields?.map((field) => field.inline), [false, true, true, false, true, true]);
+  assert.match(embed?.fields?.[1]?.value ?? "", /💚 \*\*Andúin\*\*/);
+  assert.match(embed?.fields?.[1]?.value ?? "", /🛡️ \*\*Tengen\*\*/);
+  assert.doesNotMatch(embed?.fields?.[2]?.value ?? "", /^┃ /m);
   assert.deepEqual(
-    firstTenPlayerTeam?.fields?.[1]?.value.split("\n").map((line) => line.match(/\*\*(.+?)\*\*/)?.[1]),
+    embed?.fields?.[2]?.value.split("\n").map((line) => line.match(/\*\*(.+?)\*\*/)?.[1]),
     ["Bravo", "Alpha", "Charlie"],
   );
-  assert.match(firstTenPlayerTeam?.fields?.[1]?.value ?? "", /┃ ⚔️ \*\*Bravo\*\* \(🛡️\)/);
-  assert.doesNotMatch(firstTenPlayerTeam?.fields?.[1]?.value ?? "", /Enhancement|T-OS|Unknown/);
-  assert.equal(secondTenPlayerTeam?.footer, undefined);
+  assert.match(embed?.fields?.[2]?.value ?? "", /⚔️ \*\*Bravo\*\* \(🛡️\)/);
+  assert.doesNotMatch(embed?.fields?.[2]?.value ?? "", /Enhancement|T-OS|Unknown/);
+  assert.equal(embed?.footer, undefined);
 });
 
 test("Discord-to-character matching ignores accents, spaces, and punctuation", () => {

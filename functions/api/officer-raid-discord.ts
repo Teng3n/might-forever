@@ -160,7 +160,7 @@ const resolveTestChannel = async (env: DiscordRaidEnv, token: string, guildId: s
   return channel;
 };
 
-const resolveHealerEmoji = () => "➕";
+const resolveHealerEmoji = () => "💚";
 
 const parseDisplayMembers = (value: unknown) => {
   if (!Array.isArray(value) || value.length > 40) return null;
