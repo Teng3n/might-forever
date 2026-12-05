@@ -10,6 +10,7 @@ import {
   applyDiscordRaidConfirmationFormatting,
   buildDiscordRaidTeamPost,
   matchDiscordRaidAssignment,
+  normalizeDiscordRaidName,
   type DiscordRaidAssignmentSnapshot,
   type DiscordRaidMessagePayload,
   type DiscordRaidRole,
@@ -411,6 +412,7 @@ const ensureConfirmationReaction = async (
 const syncTestConfirmationMarkers = async (
   token: string,
   publication: PublicationRow,
+  sourceAssignments: DiscordRaidAssignmentSnapshot[],
   confirmations: DiscordConfirmationMap,
 ) => {
   let assignments: DiscordRaidAssignmentSnapshot[];
@@ -421,7 +423,14 @@ const syncTestConfirmationMarkers = async (
     return;
   }
 
-  const confirmedSlugs = new Set(Object.keys(confirmations));
+  const sourceConfirmedSlugs = new Set(Object.keys(confirmations));
+  const confirmedNames = new Set(sourceAssignments
+    .filter((assignment) => sourceConfirmedSlugs.has(assignment.characterSlug))
+    .map((assignment) => normalizeDiscordRaidName(assignment.characterName)));
+  const confirmedSlugs = new Set(assignments
+    .filter((assignment) => sourceConfirmedSlugs.has(assignment.characterSlug)
+      || confirmedNames.has(normalizeDiscordRaidName(assignment.characterName)))
+    .map((assignment) => assignment.characterSlug));
   for (const teamId of ["team-a", "team-b"] as const) {
     const messageId = teamId === "team-a" ? publication.team_a_message_id : publication.team_b_message_id;
     let message: DiscordMessage;
@@ -701,7 +710,7 @@ const readConfirmations = async (env: DiscordRaidEnv, db: D1Database, token: str
   // #testest. Discord message PATCH preserves message IDs and all reactions.
   if (testPublication?.channel_name === testRaidChannelName) {
     try {
-      await syncTestConfirmationMarkers(token, testPublication, confirmations);
+      await syncTestConfirmationMarkers(token, testPublication, assignments, confirmations);
     } catch (error) {
       console.error("[officer-raid-discord] Unable to sync test confirmation formatting.", {
         message: error instanceof Error ? error.message : "Unknown error",
