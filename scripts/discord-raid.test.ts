@@ -85,8 +85,9 @@ test("team post uses one embed with two compact, aligned 10-man rows", () => {
   assert.match(embed?.fields?.[0]?.value ?? "", /<:mf_role_tank:123456789012345678> \*\*Tengen\*\*/);
   assert.match(embed?.fields?.[0]?.value ?? "", /\u200b\n\u200b\n\*\*10-Man\*\*\n\*Open slot\*/);
   assert.doesNotMatch(embed?.fields?.[0]?.value ?? "", /<:mf_role_spacer:123456789012345681>/);
-  assert.ok(embed?.fields?.[1]?.value.split("\n").every((line) => line.startsWith("\u2003\u2003")));
-  assert.doesNotMatch(embed?.fields?.[1]?.value ?? "", /<:mf_role_spacer:123456789012345681>/);
+  assert.ok(embed?.fields?.[1]?.value.split("\n")[0]?.startsWith("<:mf_role_spacer:123456789012345681> "));
+  assert.ok(embed?.fields?.[1]?.value.split("\n").slice(1).every((line) => line.startsWith("\u2003\u2003")));
+  assert.equal(embed?.fields?.[1]?.value.match(/<:mf_role_spacer:123456789012345681>/g)?.length, 1);
   assert.deepEqual(
     embed?.fields?.[1]?.value.split("\n").slice(0, 3).map((line) => line.match(/\*\*(.+?)\*\*/)?.[1]),
     ["Bravo", "Alpha", "Charlie"],

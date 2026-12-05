@@ -85,6 +85,7 @@ export const buildDiscordRaidTeamPost = (
     const lines = value.split("\n");
     return [...lines, ...Array(Math.max(0, lineCount - lines.length)).fill(placeholder)].join("\n");
   };
+  const anchoredRightRoster = rosterRows[0][1].replace(rightColumnIndent, `${roleEmojis.spacer} `);
 
   const teamFields = [
     {
@@ -94,7 +95,7 @@ export const buildDiscordRaidTeamPost = (
     },
     {
       name: "\u200b",
-      value: `${padRoster(rosterRows[0][1], firstRowLineCount, `${rightColumnIndent}\u200b`)}\n${rightColumnIndent}\u200b\n${rightColumnIndent}\u200b\n${rosterRows[1][1]}`,
+      value: `${padRoster(anchoredRightRoster, firstRowLineCount, `${rightColumnIndent}\u200b`)}\n${rightColumnIndent}\u200b\n${rightColumnIndent}\u200b\n${rosterRows[1][1]}`,
       inline: true,
     },
   ];
