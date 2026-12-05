@@ -260,30 +260,43 @@ const upsertDiscordMessage = async (
 ) => {
   if (existingMessageId) {
     try {
-      return await discordRequest<DiscordMessage>(
-        token,
-        `/channels/${channelId}/messages/${existingMessageId}`,
-        { method: "PATCH", body: JSON.stringify(payload) },
-      );
+      return {
+        message: await discordRequest<DiscordMessage>(
+          token,
+          `/channels/${channelId}/messages/${existingMessageId}`,
+          { method: "PATCH", body: JSON.stringify(payload) },
+        ),
+        created: false,
+      };
     } catch (error) {
       if (!(error instanceof DiscordApiError) || error.status !== 404) throw error;
     }
   }
 
-  return discordRequest<DiscordMessage>(token, `/channels/${channelId}/messages`, {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
+  return {
+    message: await discordRequest<DiscordMessage>(token, `/channels/${channelId}/messages`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+    created: true,
+  };
 };
 
-const resetConfirmationReaction = async (token: string, channelId: string, messageId: string) => {
+const resetConfirmationReaction = async (
+  token: string,
+  channelId: string,
+  messageId: string,
+  clearExisting: boolean,
+) => {
   const encodedEmoji = encodeURIComponent(confirmationEmoji);
-  try {
-    await discordRequest<void>(token, `/channels/${channelId}/messages/${messageId}/reactions/${encodedEmoji}`, {
-      method: "DELETE",
-    });
-  } catch (error) {
-    if (!(error instanceof DiscordApiError) || error.status !== 404) throw error;
+  if (clearExisting) {
+    try {
+      await discordRequest<void>(token, `/channels/${channelId}/messages/${messageId}/reactions/${encodedEmoji}`, {
+        method: "DELETE",
+      });
+    } catch (error) {
+      if (!(error instanceof DiscordApiError) || error.status !== 404) throw error;
+    }
   }
   await discordRequest<void>(token, `/channels/${channelId}/messages/${messageId}/reactions/${encodedEmoji}/@me`, {
     method: "PUT",
@@ -345,8 +358,8 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
     buildDiscordRaidTeamPost("team-b", assignments.filter((assignment) => assignment.teamId === "team-b"), healerEmoji),
   );
 
-  await resetConfirmationReaction(token, channel.id, teamA.id);
-  await resetConfirmationReaction(token, channel.id, teamB.id);
+  await resetConfirmationReaction(token, channel.id, teamA.message.id, !teamA.created);
+  await resetConfirmationReaction(token, channel.id, teamB.message.id, !teamB.created);
 
   const publishedAt = existing?.published_at ?? updatedAt;
   await db.prepare(
@@ -363,15 +376,15 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
        assignments_json = excluded.assignments_json,
        updated_at = excluded.updated_at`,
   ).bind(
-    "default", channel.id, channel.name, teamA.id, teamB.id,
+    "default", channel.id, channel.name, teamA.message.id, teamB.message.id,
     saved.version, JSON.stringify(assignments), publishedAt, updatedAt,
   ).run();
 
   const row: PublicationRow = {
     channel_id: channel.id,
     channel_name: channel.name,
-    team_a_message_id: teamA.id,
-    team_b_message_id: teamB.id,
+    team_a_message_id: teamA.message.id,
+    team_b_message_id: teamB.message.id,
     plan_version: saved.version,
     assignments_json: JSON.stringify(assignments),
     published_at: publishedAt,
@@ -402,17 +415,36 @@ const readConfirmations = async (env: DiscordRaidEnv, db: D1Database, token: str
   }
 
   const encodedEmoji = encodeURIComponent(confirmationEmoji);
-  const [teamAUsers, teamBUsers, guildMembers] = await Promise.all([
-    discordRequest<DiscordUser[]>(
-      token,
-      `/channels/${publication.channel_id}/messages/${publication.team_a_message_id}/reactions/${encodedEmoji}?limit=100`,
-    ),
-    discordRequest<DiscordUser[]>(
-      token,
-      `/channels/${publication.channel_id}/messages/${publication.team_b_message_id}/reactions/${encodedEmoji}?limit=100`,
-    ),
+  const readReactionUsers = async (messageId: string) => {
+    try {
+      return {
+        users: await discordRequest<DiscordUser[]>(
+          token,
+          `/channels/${publication.channel_id}/messages/${messageId}/reactions/${encodedEmoji}?limit=100`,
+        ),
+        missing: false,
+      };
+    } catch (error) {
+      if (!(error instanceof DiscordApiError) || error.status !== 404) throw error;
+      return { users: [], missing: true };
+    }
+  };
+  const [teamAReactionResult, teamBReactionResult, guildMembers] = await Promise.all([
+    readReactionUsers(publication.team_a_message_id),
+    readReactionUsers(publication.team_b_message_id),
     discordRequest<DiscordGuildMember[]>(token, `/guilds/${guildId}/members?limit=1000`),
   ]);
+  if (teamAReactionResult.missing || teamBReactionResult.missing) {
+    return {
+      publication: null,
+      confirmations: {},
+      unmatchedReactors: [],
+      stale: false,
+      message: "A previous test roster post was deleted. Publish again to create fresh roster posts.",
+    };
+  }
+  const teamAUsers = teamAReactionResult.users;
+  const teamBUsers = teamBReactionResult.users;
 
   const guildMemberById = new Map(guildMembers.map((member) => [member.user.id, member]));
   const confirmations: Record<string, { discordUserId: string; discordName: string; teamId: DiscordRaidTeamId }> = {};
