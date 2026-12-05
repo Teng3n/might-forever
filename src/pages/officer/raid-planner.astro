@@ -1484,7 +1484,7 @@ import Layout from "../../layouts/Layout.astro";
   const publishDiscordRoster = async () => {
     if (!loaded || dirty || saving || discordPublishing || !discordConfigured) return;
     const confirmed = window.confirm(
-      "Publish only the two roster posts to #announcements? Any existing confirmations will be reset.",
+      "Publish only the two roster posts to #announcements? Existing reactions will be preserved.",
     );
     if (!confirmed) return;
 

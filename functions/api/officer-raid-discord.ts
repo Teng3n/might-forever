@@ -345,22 +345,12 @@ const recoverRecentRosterMessageIds = async (token: string, channelId: string) =
   return ids;
 };
 
-const resetConfirmationReaction = async (
+const ensureConfirmationReaction = async (
   token: string,
   channelId: string,
   messageId: string,
-  clearExisting: boolean,
 ) => {
   const encodedEmoji = encodeURIComponent(confirmationEmoji);
-  if (clearExisting) {
-    try {
-      await discordRequest<void>(token, `/channels/${channelId}/messages/${messageId}/reactions/${encodedEmoji}`, {
-        method: "DELETE",
-      });
-    } catch (error) {
-      if (!(error instanceof DiscordApiError) || error.status !== 404) throw error;
-    }
-  }
   await discordRequest<void>(token, `/channels/${channelId}/messages/${messageId}/reactions/${encodedEmoji}/@me`, {
     method: "PUT",
   });
@@ -421,8 +411,8 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
     buildDiscordRaidTeamPost("team-b", assignments.filter((assignment) => assignment.teamId === "team-b"), roleEmojis),
   );
 
-  await resetConfirmationReaction(token, channel.id, teamA.message.id, !teamA.created);
-  await resetConfirmationReaction(token, channel.id, teamB.message.id, !teamB.created);
+  await ensureConfirmationReaction(token, channel.id, teamA.message.id);
+  await ensureConfirmationReaction(token, channel.id, teamB.message.id);
 
   const publishedAt = existing?.channel_id === channel.id ? existing.published_at : updatedAt;
   await db.prepare(
@@ -456,7 +446,7 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
 
   return jsonResponse({
     ok: true,
-    message: `Published both raid rosters to #${raidChannelName}. Confirmations were reset.`,
+    message: `Published both raid rosters to #${raidChannelName}. Existing confirmations were preserved.`,
     publication: publicationResponse(guildId, row),
   });
 };
