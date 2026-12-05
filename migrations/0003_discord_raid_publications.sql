@@ -1,7 +1,7 @@
 CREATE TABLE discord_raid_publications (
   id TEXT PRIMARY KEY CHECK (id = 'default'),
   channel_id TEXT NOT NULL,
-  channel_name TEXT NOT NULL CHECK (channel_name = 'testtest'),
+  channel_name TEXT NOT NULL CHECK (channel_name = 'testest'),
   announcement_message_id TEXT NOT NULL,
   team_a_message_id TEXT NOT NULL,
   team_b_message_id TEXT NOT NULL,

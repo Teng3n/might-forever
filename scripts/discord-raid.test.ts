@@ -33,18 +33,24 @@ test("test announcement never includes an everyone mention", () => {
   assert.match(message.embeds[0]?.fields?.[0]?.value ?? "", /8:00–11:00 PM/);
 });
 
-test("team post uses the configured healer emoji and four five-player groups", () => {
+test("team post uses clear stacked 10-man sections and the configured healer emoji", () => {
   const message = buildDiscordRaidTeamPost(
     "team-a",
     assignments,
     "<:healer:123456789012345678>",
     "2026-12-04T20:00:00.000Z",
   );
-  const embed = message.embeds[0];
-  assert.equal(embed?.fields?.length, 4);
-  assert.match(embed?.description ?? "", /8:00–11:00 PM/);
-  assert.match(embed?.fields?.[0]?.value ?? "", /<:healer:123456789012345678> \*\*Andúin\*\*/);
-  assert.match(embed?.fields?.[0]?.value ?? "", /🛡️ \*\*Tengen\*\*/);
+  const header = message.embeds[0];
+  const firstTenPlayerTeam = message.embeds[1];
+  const secondTenPlayerTeam = message.embeds[2];
+  assert.equal(message.embeds.length, 3);
+  assert.match(header?.description ?? "", /8:00–11:00 PM/);
+  assert.equal(firstTenPlayerTeam?.title, "10-Man Team 1");
+  assert.equal(secondTenPlayerTeam?.title, "10-Man Team 2");
+  assert.deepEqual(firstTenPlayerTeam?.fields?.map((field) => field.inline), [false, false]);
+  assert.match(firstTenPlayerTeam?.fields?.[0]?.value ?? "", /<:healer:123456789012345678> \*\*Andúin\*\*/);
+  assert.match(firstTenPlayerTeam?.fields?.[0]?.value ?? "", /🛡️ \*\*Tengen\*\*/);
+  assert.match(secondTenPlayerTeam?.footer?.text ?? "", /#testest/);
 });
 
 test("Discord-to-character matching ignores accents, spaces, and punctuation", () => {

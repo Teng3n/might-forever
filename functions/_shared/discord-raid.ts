@@ -25,6 +25,13 @@ export interface DiscordRaidMessagePayload {
 
 const embedColor = 0x5b7cfa;
 
+const roleSortOrder: Record<DiscordRaidRole, number> = {
+  Tank: 0,
+  Healer: 1,
+  "Melee DPS": 2,
+  "Ranged DPS": 3,
+};
+
 const roleEmoji = (role: DiscordRaidRole, healerEmoji: string) => {
   if (role === "Tank") return "🛡️";
   if (role === "Healer") return healerEmoji;
@@ -89,7 +96,7 @@ export const buildDiscordRaidAnnouncement = (publishedAt: string): DiscordRaidMe
         value: "Our goal is to accommodate as many people as possible while building two consistent, successful raid groups. Please be patient and flexible while we balance availability, composition, and the needs of both groups.",
       },
     ],
-    footer: { text: "Might · Initial raid assignments · Test post in #testtest" },
+    footer: { text: "Might · Initial raid assignments · Test post in #testest" },
     timestamp: publishedAt,
   }],
 });
@@ -104,34 +111,51 @@ export const buildDiscordRaidTeamPost = (
   const raidGroupNumber = isFirstTeam ? 1 : 2;
   const schedule = isFirstTeam ? "Wednesday & Thursday" : "Sunday & Monday";
   const tenPlayerOffset = isFirstTeam ? 1 : 3;
-  const fields = ([1, 2, 3, 4] as const).map((raidGroup) => {
-    const tenPlayerTeam = tenPlayerOffset + (raidGroup >= 3 ? 1 : 0);
-    const groupAssignments = assignments
-      .filter((assignment) => assignment.raidGroup === raidGroup)
-      .sort((left, right) => left.characterName.localeCompare(right.characterName));
+  const tenPlayerTeams = [
+    { teamNumber: tenPlayerOffset, raidGroups: [1, 2] as const },
+    { teamNumber: tenPlayerOffset + 1, raidGroups: [3, 4] as const },
+  ];
 
-    return {
-      name: `10-Man Team ${tenPlayerTeam} · Group ${raidGroup}`,
-      value: groupValue(groupAssignments, healerEmoji),
-      inline: true,
-    };
-  });
+  const teamEmbeds = tenPlayerTeams.map(({ teamNumber, raidGroups }, index) => ({
+    title: `10-Man Team ${teamNumber}`,
+    color: embedColor,
+    fields: raidGroups.map((raidGroup) => {
+      const groupAssignments = assignments
+        .filter((assignment) => assignment.raidGroup === raidGroup)
+        .sort((left, right) =>
+          roleSortOrder[left.assignedRole] - roleSortOrder[right.assignedRole]
+          || left.characterName.localeCompare(right.characterName),
+        );
+
+      return {
+        name: `Group ${raidGroup}`,
+        value: groupValue(groupAssignments, healerEmoji),
+        inline: false,
+      };
+    }),
+    ...(index === tenPlayerTeams.length - 1
+      ? {
+          footer: { text: "✅ means you reviewed the assignment and can attend · Test post in #testest" },
+          timestamp: publishedAt,
+        }
+      : {}),
+  }));
 
   return {
     content: "",
     allowed_mentions: { parse: [] },
-    embeds: [{
-      title: `20-Man Raid Group ${raidGroupNumber} — ${schedule}`,
-      color: embedColor,
-      description: [
-        "**Raid time: 8:00–11:00 PM**",
-        isFirstTeam ? "" : "Sunday begins with the 40-man raid at 8:00 PM; Group 2 transitions afterward.",
-        "React with ✅ below by **Monday evening** to confirm that you reviewed your assignment and can attend both scheduled days.",
-      ].filter(Boolean).join("\n\n"),
-      fields,
-      footer: { text: "✅ means you have reviewed the assignment and can attend · Test post in #testtest" },
-      timestamp: publishedAt,
-    }],
+    embeds: [
+      {
+        title: `20-Man Raid Group ${raidGroupNumber} — ${schedule}`,
+        color: embedColor,
+        description: [
+          "**Raid time: 8:00–11:00 PM**",
+          isFirstTeam ? "" : "Sunday begins with the 40-man raid at 8:00 PM; Group 2 transitions afterward.",
+          "React with ✅ below by **Monday evening** to confirm that you reviewed your assignment and can attend both scheduled days.",
+        ].filter(Boolean).join("\n\n"),
+      },
+      ...teamEmbeds,
+    ],
   };
 };
 
