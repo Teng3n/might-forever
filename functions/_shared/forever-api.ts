@@ -548,6 +548,11 @@ const getSafeBlizzardUrl = (value: unknown, region: string) => {
   }
 };
 
+const normalizeSpecializationName = (value: string) => ({
+  "Elemental Combat": "Elemental",
+  "Shadow Magic": "Shadow",
+}[value] ?? value);
+
 const getActiveSpecialization = (value: unknown) => {
   if (!isRecord(value) || !Array.isArray(value.specialization_groups)) {
     return "Unknown";
@@ -578,7 +583,7 @@ const getActiveSpecialization = (value: unknown) => {
     }
   }
 
-  return selectedName;
+  return normalizeSpecializationName(selectedName);
 };
 
 const toIsoTimestamp = (value: unknown) => {

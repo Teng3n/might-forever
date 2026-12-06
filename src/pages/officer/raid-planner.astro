@@ -212,9 +212,9 @@ import Layout from "../../layouts/Layout.astro";
     Hunter: ["Beast Mastery", "Marksmanship", "Survival"],
     Mage: ["Arcane", "Fire", "Frost"],
     Paladin: ["Holy", "Protection", "Retribution"],
-    Priest: ["Discipline", "Holy", "Shadow Magic"],
+    Priest: ["Discipline", "Holy", "Shadow"],
     Rogue: ["Assassination", "Combat", "Subtlety"],
-    Shaman: ["Elemental Combat", "Enhancement", "Restoration"],
+    Shaman: ["Elemental", "Enhancement", "Restoration"],
     Warlock: ["Affliction", "Demonology", "Destruction"],
     Warrior: ["Arms", "Fury", "Protection"],
   };
@@ -224,6 +224,19 @@ import Layout from "../../layouts/Layout.astro";
   const levelCap = 60;
   const groupNumbers: RaidGroup[] = [1, 2, 3, 4];
   const roleAbbreviations: Record<RaidRole, string> = { Tank: "T", Healer: "H", "Melee DPS": "M", "Ranged DPS": "R" };
+  const specializationAliases: Record<string, string> = {
+    "Elemental Combat": "Elemental",
+    "Shadow Magic": "Shadow",
+  };
+  const raidAssignmentOverrides: Record<string, { assignedSpec: string; assignedRole: RaidRole }> = {
+    "accretion-disc": { assignedSpec: "Holy", assignedRole: "Healer" },
+    "bad-pawsture": { assignedSpec: "Feral Combat", assignedRole: "Tank" },
+    "cardinal-gemini": { assignedSpec: "Holy", assignedRole: "Healer" },
+    "karkant-oathstone": { assignedSpec: "Protection", assignedRole: "Tank" },
+    "khatt-williams": { assignedSpec: "Retribution", assignedRole: "Melee DPS" },
+    "popsicles-priest": { assignedSpec: "Holy", assignedRole: "Healer" },
+    "taygaloo-cat": { assignedSpec: "Balance", assignedRole: "Ranged DPS" },
+  };
   const poolRoleIcons = {
     tank: "M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z",
     healer: "M12 5v14M5 12h14",
@@ -321,10 +334,33 @@ import Layout from "../../layouts/Layout.astro";
     return savedGuest ? createGuestMember(savedGuest) : undefined;
   };
   const getSubgroup = (group: RaidGroup): Subgroup => group <= 2 ? "A" : "B";
+  const canonicalSpecialization = (value: string) => specializationAliases[value] ?? value;
+  const getRaidRoleForSpecialization = (className: string, specialization: string): RaidRole | null => {
+    const spec = canonicalSpecialization(specialization);
+    if (spec === "Protection") return "Tank";
+    if (["Holy", "Discipline", "Restoration"].includes(spec)) return "Healer";
+    if (["Balance", "Elemental", "Shadow"].includes(spec)) return "Ranged DPS";
+    if (["Feral Combat", "Enhancement", "Retribution", "Arms", "Fury", "Assassination", "Combat", "Subtlety"].includes(spec)) {
+      return "Melee DPS";
+    }
+    if (["Hunter", "Mage", "Warlock"].includes(className)) return "Ranged DPS";
+    if (className === "Rogue") return "Melee DPS";
+    return null;
+  };
+  const getTankSpecialization = (className: string) => className === "Druid" ? "Feral Combat"
+    : ["Paladin", "Warrior"].includes(className) ? "Protection" : "";
+  const getHealerSpecialization = (className: string) => className === "Druid" || className === "Shaman"
+    ? "Restoration" : className === "Paladin" || className === "Priest" ? "Holy" : "";
+  const enforceClassRole = (member: PlannerMember, role: RaidRole | null) => {
+    if (["Hunter", "Mage", "Warlock"].includes(member.className)) return "Ranged DPS" as const;
+    if (member.className === "Rogue") return "Melee DPS" as const;
+    return role;
+  };
   const getSpecs = (member: PlannerMember, assignedSpec: string) =>
-    [...new Set([assignedSpec, member.specialization, ...(classSpecs[member.className] ?? []), "Unknown"].filter(Boolean))];
+    [...new Set([assignedSpec, member.specialization, ...(classSpecs[member.className] ?? []), "Unknown"]
+      .map(canonicalSpecialization).filter(Boolean))];
   const getPreferredRaidRole = (member: PlannerMember) =>
-    eligibility?.eligibleRolesBySlug.get(member.slug) ?? parseRaidRole(member.role);
+    enforceClassRole(member, eligibility?.eligibleRolesBySlug.get(member.slug) ?? parseRaidRole(member.role));
   const isRaidOptIn = (slug: string) => eligibleGuests.has(slug) || (eligibility?.eligibleRolesBySlug.has(slug) ?? false);
   const canAddSearchResult = (member: PlannerMember) =>
     isRaidOptIn(member.slug) || Boolean(eligibility && !member.surveyGuest && !eligibility.responsesBySlug.has(member.slug));
@@ -461,6 +497,53 @@ import Layout from "../../layouts/Layout.astro";
     }
   };
 
+  const reconcileAssignmentMetadata = () => {
+    let updates = 0;
+    for (const assignment of plan.teams.flatMap((team) => team.assignments)) {
+      const override = raidAssignmentOverrides[assignment.characterSlug];
+      const member = getMember(assignment.characterSlug);
+      const savedSpec = canonicalSpecialization(assignment.assignedSpec || "Unknown");
+      let assignedSpec = savedSpec;
+      let assignedRole = assignment.assignedRole;
+
+      if (override) {
+        assignedSpec = override.assignedSpec;
+        assignedRole = override.assignedRole;
+      } else if (member) {
+        const armorySpec = canonicalSpecialization(member.specialization || "Unknown");
+        const armoryRole = getRaidRoleForSpecialization(member.className, armorySpec);
+        const savedRole = getRaidRoleForSpecialization(member.className, savedSpec);
+
+        if (assignment.assignedRole === "Tank") {
+          assignedSpec = armoryRole === "Tank" ? armorySpec
+            : savedRole === "Tank" ? savedSpec : getTankSpecialization(member.className) || savedSpec;
+          assignedRole = "Tank";
+        } else if (assignment.assignedRole === "Healer") {
+          assignedSpec = armoryRole === "Healer" ? armorySpec
+            : savedRole === "Healer" ? savedSpec : getHealerSpecialization(member.className) || savedSpec;
+          assignedRole = "Healer";
+        } else if (armorySpec !== "Unknown" && (armoryRole === "Melee DPS" || armoryRole === "Ranged DPS")) {
+          assignedSpec = armorySpec;
+          assignedRole = armoryRole;
+        } else if (savedRole === "Melee DPS" || savedRole === "Ranged DPS") {
+          assignedRole = savedRole;
+        }
+
+        assignedRole = enforceClassRole(member, assignedRole) ?? assignedRole;
+      }
+
+      if (assignment.assignedSpec !== assignedSpec) {
+        assignment.assignedSpec = assignedSpec;
+        updates += 1;
+      }
+      if (assignment.assignedRole !== assignedRole) {
+        assignment.assignedRole = assignedRole;
+        updates += 1;
+      }
+    }
+    return updates;
+  };
+
   const firstOpenGroup = (team: RaidTeam) =>
     groupNumbers.find((group) => team.assignments.filter((assignment) => assignment.raidGroup === group).length < 5);
 
@@ -476,12 +559,13 @@ import Layout from "../../layouts/Layout.astro";
 
     if (source && source.id !== target.id) source.assignments = source.assignments.filter((assignment) => assignment.characterSlug !== slug);
     const role = getPreferredRaidRole(member);
+    const armoryRole = enforceClassRole(member, parseRaidRole(member.role));
     const assignment = current ?? {
       characterSlug: slug,
       ...(member.surveyGuest ? { surveyGuest: member.surveyGuest } : {}),
       assignedRole: role ?? "Ranged DPS",
       // A survey role does not identify the talent spec when it differs from the Armory role.
-      assignedSpec: role === parseRaidRole(member.role) ? member.specialization || "Unknown" : "Unknown",
+      assignedSpec: role === armoryRole ? canonicalSpecialization(member.specialization || "Unknown") : "Unknown",
       offspecTank: false,
       offspecHealer: false,
       subgroup: getSubgroup(group),
@@ -1384,6 +1468,11 @@ import Layout from "../../layouts/Layout.astro";
       refreshSurveyMatches();
       surveySource = surveyResult?.source === "live" ? "live" : "synced";
       normalizeGroups();
+      const metadataUpdates = reconcileAssignmentMetadata();
+      if (metadataUpdates) {
+        dirty = true;
+        statusMessage = `Updated ${metadataUpdates} role/spec ${metadataUpdates === 1 ? "value" : "values"} from the Armory · Save plan`;
+      }
       loaded = true;
       loading.hidden = true;
       workspace.hidden = false;
