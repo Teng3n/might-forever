@@ -714,6 +714,22 @@ const readConfirmations = async (env: DiscordRaidEnv, db: D1Database, token: str
   matchTeam("team-a", teamAUsers);
   matchTeam("team-b", teamBUsers);
 
+  for (const [discordUserId, characterName] of confirmedCharacterOverridesByDiscordUserId) {
+    const user = [...teamAUsers, ...teamBUsers]
+      .find((candidate) => !candidate.bot && candidate.id === discordUserId);
+    const assignment = assignments.find((candidate) =>
+      normalizeDiscordRaidName(candidate.characterName) === normalizeDiscordRaidName(characterName));
+    if (!user || !assignment) continue;
+    const member = guildMemberById.get(user.id);
+    confirmations[assignment.characterSlug] = {
+      discordUserId: user.id,
+      discordName: member?.nick ?? member?.user.global_name ?? user.global_name ?? user.username,
+      teamId: assignment.teamId,
+    };
+    const unmatchedIndex = unmatchedReactors.findIndex((candidate) => candidate.discordUserId === user.id);
+    if (unmatchedIndex >= 0) unmatchedReactors.splice(unmatchedIndex, 1);
+  }
+
   // Keep the published announcement roster and its test mirror in sync. Discord
   // message PATCH preserves message IDs and all reactions.
   const formattingTargets = selected.target === "announcements"
