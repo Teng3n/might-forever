@@ -204,6 +204,26 @@ export const matchDiscordRaidAssignment = <T extends DiscordRaidNameAssignment>(
   return ranked[0].assignment;
 };
 
+export const classifyDiscordRaidReaction = <T extends DiscordRaidNameAssignment & { teamId: DiscordRaidTeamId }>(
+  assignments: readonly T[],
+  teamId: DiscordRaidTeamId,
+  discordNames: readonly string[],
+  overrideName?: string,
+) => {
+  const findAssignment = (candidates: readonly T[]) => (overrideName
+    ? candidates.find((candidate) =>
+        normalizeDiscordRaidName(candidate.characterName) === normalizeDiscordRaidName(overrideName))
+    : undefined)
+    ?? matchDiscordRaidAssignment(candidates, discordNames);
+  const teamAssignment = findAssignment(assignments.filter((candidate) => candidate.teamId === teamId));
+  if (teamAssignment) return { kind: "confirmed" as const, assignment: teamAssignment };
+
+  const rosterAssignment = findAssignment(assignments);
+  return rosterAssignment
+    ? { kind: "known-other-team" as const, assignment: rosterAssignment }
+    : { kind: "unmatched" as const, assignment: null };
+};
+
 const escapeRegularExpression = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export const applyDiscordRaidConfirmationFormatting = (

@@ -9,7 +9,7 @@ import type { D1Database } from "../_shared/character-history";
 import {
   applyDiscordRaidConfirmationFormatting,
   buildDiscordRaidTeamPost,
-  matchDiscordRaidAssignment,
+  classifyDiscordRaidReaction,
   normalizeDiscordRaidName,
   type DiscordRaidAssignmentSnapshot,
   type DiscordRaidMessagePayload,
@@ -691,46 +691,26 @@ const readConfirmations = async (env: DiscordRaidEnv, db: D1Database, token: str
   const unmatchedReactors: Array<{ discordUserId: string; discordName: string; teamId: DiscordRaidTeamId }> = [];
 
   const matchTeam = (teamId: DiscordRaidTeamId, users: DiscordUser[]) => {
-    const teamAssignments = assignments.filter((candidate) => candidate.teamId === teamId);
-
     for (const user of users.filter((candidate) => !candidate.bot)) {
       const member = guildMemberById.get(user.id);
       const names = [member?.nick, member?.user.global_name, user.global_name, user.username]
         .filter((value): value is string => Boolean(value));
       const overrideName = confirmedCharacterOverridesByDiscordUserId.get(user.id);
-      const assignment = (overrideName
-        ? teamAssignments.find((candidate) =>
-            normalizeDiscordRaidName(candidate.characterName) === normalizeDiscordRaidName(overrideName))
-        : undefined)
-        ?? matchDiscordRaidAssignment(teamAssignments, names);
-
+      const match = classifyDiscordRaidReaction(assignments, teamId, names, overrideName);
       const discordName = member?.nick ?? member?.user.global_name ?? user.global_name ?? user.username;
-      if (assignment && !confirmations[assignment.characterSlug]) {
-        confirmations[assignment.characterSlug] = { discordUserId: user.id, discordName, teamId };
+      if (match.kind === "confirmed") {
+        if (!confirmations[match.assignment.characterSlug]) {
+          confirmations[match.assignment.characterSlug] = { discordUserId: user.id, discordName, teamId };
+        }
         continue;
       }
+      if (match.kind === "known-other-team") continue;
       unmatchedReactors.push({ discordUserId: user.id, discordName, teamId });
     }
   };
 
   matchTeam("team-a", teamAUsers);
   matchTeam("team-b", teamBUsers);
-
-  for (const [discordUserId, characterName] of confirmedCharacterOverridesByDiscordUserId) {
-    const user = [...teamAUsers, ...teamBUsers]
-      .find((candidate) => !candidate.bot && candidate.id === discordUserId);
-    const assignment = assignments.find((candidate) =>
-      normalizeDiscordRaidName(candidate.characterName) === normalizeDiscordRaidName(characterName));
-    if (!user || !assignment) continue;
-    const member = guildMemberById.get(user.id);
-    confirmations[assignment.characterSlug] = {
-      discordUserId: user.id,
-      discordName: member?.nick ?? member?.user.global_name ?? user.global_name ?? user.username,
-      teamId: assignment.teamId,
-    };
-    const unmatchedIndex = unmatchedReactors.findIndex((candidate) => candidate.discordUserId === user.id);
-    if (unmatchedIndex >= 0) unmatchedReactors.splice(unmatchedIndex, 1);
-  }
 
   // Keep the published announcement roster and its test mirror in sync. Discord
   // message PATCH preserves message IDs and all reactions.

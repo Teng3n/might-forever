@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   applyDiscordRaidConfirmationFormatting,
   buildDiscordRaidTeamPost,
+  classifyDiscordRaidReaction,
   matchDiscordRaidAssignment,
   normalizeDiscordRaidName,
   type DiscordRaidAssignmentSnapshot,
@@ -180,6 +181,31 @@ test("Discord-to-character matching ignores accents, spaces, and punctuation", (
     "tiny-teehee",
   );
   assert.equal(matchDiscordRaidAssignment(matchingAssignments, ["Nobody Here"]), null);
+});
+
+test("known players reacting to the other team are not confirmed or labeled unmatched", () => {
+  const crossTeamAssignments: DiscordRaidAssignmentSnapshot[] = [
+    ...assignments,
+    {
+      ...assignments[0],
+      teamId: "team-b",
+      characterSlug: "bob-orino",
+      characterName: "Bob Orino",
+    },
+  ];
+
+  assert.deepEqual(
+    classifyDiscordRaidReaction(crossTeamAssignments, "team-a", ["Bob Orino"]),
+    { kind: "known-other-team", assignment: crossTeamAssignments.at(-1) },
+  );
+  assert.equal(
+    classifyDiscordRaidReaction(crossTeamAssignments, "team-b", ["Bob Orino"]).kind,
+    "confirmed",
+  );
+  assert.deepEqual(
+    classifyDiscordRaidReaction(crossTeamAssignments, "team-a", ["Koju"]),
+    { kind: "unmatched", assignment: null },
+  );
 });
 
 test("only confirmed roster names are bolded and legacy checkmarks are removed", () => {
