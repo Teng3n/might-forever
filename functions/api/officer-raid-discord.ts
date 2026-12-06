@@ -107,6 +107,9 @@ const raidChannelName = "announcements";
 const raidChannelCategoryName = "Guild";
 const testRaidChannelName = "testest";
 const confirmationEmoji = "✅";
+const confirmedCharacterOverridesByDiscordUserId = new Map([
+  ["309514268775153664", "Slynx Jinx"],
+]);
 const allowedRoles = new Set<DiscordRaidRole>(["Tank", "Healer", "Melee DPS", "Ranged DPS"]);
 const allowedTeams = new Set<DiscordRaidTeamId>(["team-a", "team-b"]);
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -692,7 +695,12 @@ const readConfirmations = async (env: DiscordRaidEnv, db: D1Database, token: str
       const member = guildMemberById.get(user.id);
       const names = [member?.nick, member?.user.global_name, user.global_name, user.username]
         .filter((value): value is string => Boolean(value));
-      const assignment = matchDiscordRaidAssignment(teamAssignments, names);
+      const overrideName = confirmedCharacterOverridesByDiscordUserId.get(user.id);
+      const assignment = (overrideName
+        ? teamAssignments.find((candidate) =>
+            normalizeDiscordRaidName(candidate.characterName) === normalizeDiscordRaidName(overrideName))
+        : undefined)
+        ?? matchDiscordRaidAssignment(teamAssignments, names);
 
       const discordName = member?.nick ?? member?.user.global_name ?? user.global_name ?? user.username;
       if (assignment && !confirmations[assignment.characterSlug]) {
