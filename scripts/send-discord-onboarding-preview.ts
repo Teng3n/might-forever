@@ -104,7 +104,7 @@ const main = async () => {
               value: "Submit only your real in-game character name. Abusive, misleading, or inappropriate submissions may result in removal from the server.",
             },
           ],
-          footer: { text: "Might Chronicler · Private onboarding preview for Teng3n" },
+          footer: { text: "Might Chronicler · Private onboarding preview" },
         },
       ],
       components: [
