@@ -54,7 +54,7 @@ const groupValue = (
 ) => assignments.length
   ? assignments.map((assignment) => {
       const padding = indented ? `${roleEmojis.spacer} ` : "";
-      return `${padding}${roleEmoji(assignment.assignedRole, roleEmojis)} **${assignment.characterName}**${assignment.offspecTank ? ` (${roleEmojis.tank})` : ""}`;
+      return `${padding}${roleEmoji(assignment.assignedRole, roleEmojis)} ${assignment.characterName}${assignment.offspecTank ? ` (${roleEmojis.tank})` : ""}`;
     }).join("\n")
   : `${indented ? `${roleEmojis.spacer} ` : ""}*Open slot*`;
 

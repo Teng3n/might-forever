@@ -409,7 +409,7 @@ const ensureConfirmationReaction = async (
   });
 };
 
-const syncTestConfirmationMarkers = async (
+const syncPublicationConfirmationFormatting = async (
   token: string,
   publication: PublicationRow,
   sourceAssignments: DiscordRaidAssignmentSnapshot[],
@@ -706,13 +706,18 @@ const readConfirmations = async (env: DiscordRaidEnv, db: D1Database, token: str
   matchTeam("team-a", teamAUsers);
   matchTeam("team-b", teamBUsers);
 
-  // Test-only rollout: the existing planner poll mirrors confirmation formatting into
-  // #testest. Discord message PATCH preserves message IDs and all reactions.
-  if (testPublication?.channel_name === testRaidChannelName) {
+  // Keep the published announcement roster and its test mirror in sync. Discord
+  // message PATCH preserves message IDs and all reactions.
+  const formattingTargets = selected.target === "announcements"
+    ? [announcementPublication, testPublication]
+    : [testPublication];
+  for (const targetPublication of formattingTargets) {
+    if (!targetPublication) continue;
     try {
-      await syncTestConfirmationMarkers(token, testPublication, assignments, confirmations);
+      await syncPublicationConfirmationFormatting(token, targetPublication, assignments, confirmations);
     } catch (error) {
-      console.error("[officer-raid-discord] Unable to sync test confirmation formatting.", {
+      console.error("[officer-raid-discord] Unable to sync confirmation formatting.", {
+        channelId: targetPublication.channel_id,
         message: error instanceof Error ? error.message : "Unknown error",
       });
     }
