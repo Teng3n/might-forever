@@ -167,6 +167,9 @@ export const matchDiscordRaidAssignment = <T extends DiscordRaidNameAssignment>(
   for (const assignment of assignments) {
     addAlias(assignment.characterName, assignment);
     addAlias(assignment.characterName.split(/\s+/)[0] ?? "", assignment);
+    for (const token of assignment.characterName.split(/\s+/).filter((value) => normalizeDiscordRaidName(value).length >= 5)) {
+      addAlias(token, assignment);
+    }
     addAlias(assignment.characterSlug, assignment);
     addAlias(assignment.characterSlug.split("-")[0] ?? "", assignment);
   }
@@ -182,6 +185,8 @@ export const matchDiscordRaidAssignment = <T extends DiscordRaidNameAssignment>(
     const aliases = [
       normalizeDiscordRaidName(assignment.characterName),
       normalizeDiscordRaidName(assignment.characterSlug),
+      ...assignment.characterName.split(/\s+/).map(normalizeDiscordRaidName),
+      ...assignment.characterSlug.split("-").map(normalizeDiscordRaidName),
     ].filter((alias) => alias.length >= 4);
     for (const variant of variants) {
       for (const alias of aliases) {

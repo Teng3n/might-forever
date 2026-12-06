@@ -163,6 +163,22 @@ test("Discord-to-character matching ignores accents, spaces, and punctuation", (
     }], ["Slynx the Jinx"])?.characterSlug,
     "slynx-jinx",
   );
+  assert.equal(
+    matchDiscordRaidAssignment([{
+      ...assignments[0],
+      characterSlug: "slynx-jinx",
+      characterName: "Slynx Jinx",
+    }], ["SlynxTheJinx"])?.characterSlug,
+    "slynx-jinx",
+  );
+  assert.equal(
+    matchDiscordRaidAssignment([{
+      ...assignments[0],
+      characterSlug: "tiny-teehee",
+      characterName: "Tiny Teehee",
+    }], ["Teehee"])?.characterSlug,
+    "tiny-teehee",
+  );
   assert.equal(matchDiscordRaidAssignment(matchingAssignments, ["Nobody Here"]), null);
 });
 
