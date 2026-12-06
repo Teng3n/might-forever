@@ -386,7 +386,9 @@ const recoverRecentRosterMessageIds = async (
           .flatMap((embed) => embed.fields ?? [])
           .map((field) => field.value ?? "")
           .join("\n") ?? "";
-        const score = characterNames.filter((name) => rosterText.includes(`**${name}**`)).length;
+        // Names are plain until confirmed and bold afterward, so recovery must
+        // recognize either state to avoid replacing a post (and its reactions).
+        const score = characterNames.filter((name) => rosterText.includes(name)).length;
         return { candidate, score };
       })
       .filter(({ score }) => score > 0)
