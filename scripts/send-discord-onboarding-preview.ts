@@ -92,12 +92,12 @@ const main = async () => {
           description: "Before you jump in, please finish these two quick setup steps.",
           fields: [
             {
-              name: "1 · Choose your class role",
-              value: "Open **#role_assignment** and select the class role that matches your main character.",
+              name: "1 · Request your server nickname",
+              value: "Your Discord server nickname should match your main in-game character name. Submit that character name below; an officer will review it before your nickname changes.",
             },
             {
-              name: "2 · Request your server nickname",
-              value: "Submit your main character name below. An officer will review the request before your Discord nickname changes.",
+              name: "2 · Choose your class role",
+              value: "Open **#role_assignment** and select the class role that matches your main character.",
             },
             {
               name: "Keep it accurate",
@@ -113,15 +113,15 @@ const main = async () => {
           components: [
             {
               type: 2,
-              style: 5,
-              label: "Choose class role",
-              url: `https://discord.com/channels/${guildId}/${roleChannel.id}`,
-            },
-            {
-              type: 2,
               style: 1,
               label: "Submit character name",
               custom_id: previewButtonId,
+            },
+            {
+              type: 2,
+              style: 5,
+              label: "Choose class role",
+              url: `https://discord.com/channels/${guildId}/${roleChannel.id}`,
             },
           ],
         },
