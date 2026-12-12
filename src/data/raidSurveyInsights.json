@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-05T09:47:59.828Z",
-  "responseCount": 54,
-  "lastResponseAt": "12/4/2026 22:32:44",
+  "generatedAt": "2026-12-12T19:44:20.729Z",
+  "responseCount": 55,
+  "lastResponseAt": "12/12/2026 2:10:05",
   "supportVolunteerCount": 31,
-  "commentsCount": 35,
+  "commentsCount": 36,
   "source": {
     "spreadsheetId": "1j3cOyXOr86n-Ajq9ZyBFq35i5CCjR66S1akaO14JDRI",
     "tabName": "Form Responses 1",
@@ -19,7 +19,7 @@
         },
         {
           "label": "Sometimes available",
-          "count": 8
+          "count": 9
         },
         {
           "label": "Unavailable",
@@ -36,7 +36,7 @@
         },
         {
           "label": "Sometimes available",
-          "count": 12
+          "count": 13
         },
         {
           "label": "Unavailable",
@@ -53,7 +53,7 @@
         },
         {
           "label": "Sometimes available",
-          "count": 11
+          "count": 12
         },
         {
           "label": "Unavailable",
@@ -70,7 +70,7 @@
         },
         {
           "label": "Sometimes available",
-          "count": 11
+          "count": 12
         },
         {
           "label": "Unavailable",
@@ -87,7 +87,7 @@
         },
         {
           "label": "Sometimes available",
-          "count": 16
+          "count": 17
         },
         {
           "label": "Unavailable",
@@ -104,7 +104,7 @@
         },
         {
           "label": "Sometimes available",
-          "count": 14
+          "count": 15
         },
         {
           "label": "Unavailable",
@@ -121,7 +121,7 @@
         },
         {
           "label": "Sometimes available",
-          "count": 9
+          "count": 10
         }
       ]
     }
@@ -137,7 +137,7 @@
         },
         {
           "label": "Yes - occasionally or as a fill-in",
-          "count": 3
+          "count": 4
         },
         {
           "label": "Maybe - depends on the schedule",
@@ -179,7 +179,7 @@
         },
         {
           "label": "Warrior",
-          "count": 4
+          "count": 5
         },
         {
           "label": "Warlock",
@@ -193,7 +193,7 @@
       "answers": [
         {
           "label": "Yes",
-          "count": 35
+          "count": 36
         },
         {
           "label": "No, but I expect to be level 60 before raids release",
@@ -223,7 +223,7 @@
         },
         {
           "label": "Tank",
-          "count": 5
+          "count": 6
         }
       ]
     },
@@ -247,7 +247,7 @@
       "answers": [
         {
           "label": "Very flexible - happy to switch whenever needed",
-          "count": 20
+          "count": 21
         },
         {
           "label": "Prefer to stay in my main role",
@@ -269,23 +269,23 @@
       "answers": [
         {
           "label": "8 PM",
-          "count": 48
+          "count": 49
         },
         {
           "label": "7 PM",
-          "count": 41
+          "count": 42
         },
         {
           "label": "9 PM",
-          "count": 39
+          "count": 40
         },
         {
           "label": "10 PM",
-          "count": 29
+          "count": 30
         },
         {
           "label": "6 PM",
-          "count": 25
+          "count": 26
         }
       ]
     },
