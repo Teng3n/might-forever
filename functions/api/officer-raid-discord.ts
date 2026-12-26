@@ -1,3 +1,4 @@
+import { readDiscordPostDates } from "../_shared/discord-post-outs";
 import {
   hasOfficerPasswordConfig,
   hasValidOfficerSession,
@@ -76,6 +77,8 @@ interface DiscordEmoji {
 
 interface DiscordMessage {
   id: string;
+  timestamp?: string;
+  edited_timestamp?: string | null;
   author?: DiscordUser;
   content?: string;
   embeds?: Array<{
@@ -117,7 +120,6 @@ const roleEmojiAssets = [
   { key: "tank", name: "mf_role_tank", path: "/images/discord-role-icons/tank.png" },
   { key: "healer", name: "mf_role_healer", path: "/images/discord-role-icons/healer.png" },
   { key: "damage", name: "mf_role_damage", path: "/images/discord-role-icons/damage.png" },
-  { key: "spacer", name: "mf_role_spacer", path: "/images/discord-role-icons/spacer.png" },
 ] as const;
 
 const getDiscordConfig = (env: DiscordRaidEnv) => {
@@ -268,7 +270,6 @@ const ensureDiscordRoleEmojis = async (
     tank: `<:mf_role_tank:${resolved.tank.id}>`,
     healer: `<:mf_role_healer:${resolved.healer.id}>`,
     damage: `<:mf_role_damage:${resolved.damage.id}>`,
-    spacer: `<:mf_role_spacer:${resolved.spacer.id}>`,
   };
 };
 
@@ -729,12 +730,42 @@ const readConfirmations = async (env: DiscordRaidEnv, db: D1Database, token: str
     }
   }
 
+  // Post-outs change the plan version without changing the published assignments.
+  const publishedNames = new Map(assignments.map(player => [player.characterSlug, player.characterName]));
+  const current = savedPlan && snapshotAssignments(savedPlan.plan_json, publishedNames);
   return {
     publication: publicationResponse(guildId, publication),
     confirmations,
     unmatchedReactors,
-    stale: savedPlan ? savedPlan.version !== publication.plan_version : true,
+    stale: JSON.stringify(current) !== JSON.stringify(assignments),
   };
+};
+
+const readPostOuts = async (token: string, guildId: string) => {
+  const channels = await discordRequest<DiscordChannel[]>(token, `/guilds/${guildId}/channels`);
+  const matches = channels.filter(channel => channel.type === 0 && channel.name === "raid_post_out");
+  if (matches.length !== 1) {
+    return jsonResponse({ ok: false, message: "Could not identify a unique #raid_post_out channel." }, 409);
+  }
+  const channelId = matches[0].id;
+  const [messages, members] = await Promise.all([
+    discordRequest<DiscordMessage[]>(token, `/channels/${channelId}/messages?limit=100`),
+    discordRequest<DiscordGuildMember[]>(token, `/guilds/${guildId}/members?limit=1000`).catch(() => []),
+  ]);
+  const nicknames = new Map(members.map(member => [member.user.id, member.nick]));
+  const cutoff = Date.now() - 30 * 86400000;
+  const posts = messages.flatMap(({ author, content, id, timestamp, edited_timestamp }) => {
+    if (!author || author.bot || !timestamp || Date.parse(timestamp) < cutoff) return [];
+    const dates = readDiscordPostDates(id, timestamp, edited_timestamp ?? null, content);
+    if (dates === null) return [];
+    const names = [confirmedCharacterOverridesByDiscordUserId.get(author.id), nicknames.get(author.id),
+      author.global_name, author.username].filter((name): name is string => Boolean(name));
+    return [{
+      id, names, timestamp, dates, hidden: !content && !dates.length,
+      url: `https://discord.com/channels/${guildId}/${channelId}/${id}`,
+    }];
+  });
+  return jsonResponse({ ok: true, posts });
 };
 
 export const onRequest = async ({ request, env }: PagesContext) => {
@@ -752,6 +783,8 @@ export const onRequest = async ({ request, env }: PagesContext) => {
   }
 
   const { token, guildId, configured } = getDiscordConfig(env);
+  const postOutView = request.method === "GET" && new URL(request.url).searchParams.get("view") === "post-outs";
+  if (postOutView && !configured) return jsonResponse({ ok: false, message: "Discord is not configured." }, 503);
   if (!configured) {
     return request.method === "GET"
       ? jsonResponse({
@@ -768,6 +801,7 @@ export const onRequest = async ({ request, env }: PagesContext) => {
   }
 
   try {
+    if (postOutView) return await readPostOuts(token, guildId);
     if (request.method === "POST") return await publish(request, env, env.HISTORY_DB, token, guildId);
     return jsonResponse({
       ok: true,

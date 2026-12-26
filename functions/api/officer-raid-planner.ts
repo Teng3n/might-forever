@@ -6,10 +6,8 @@ import {
   type OfficerAuthEnv,
 } from "../_shared/officer-auth";
 import type { D1Database } from "../_shared/character-history";
-import {
-  parseRaidSurveyGuest, parseSurveyCharacterLinks, surveyGuestSlug,
-  type RaidSurveyGuest, type SurveyCharacterLinks,
-} from "../../src/lib/raidSurveyEligibility";
+import { parsePostOuts, type PostOut } from "../../src/lib/raidPostOuts";
+import { raidRoles, type RaidRole } from "../../src/lib/raidRoles";
 
 interface RaidPlannerEnv extends OfficerAuthEnv {
   HISTORY_DB?: D1Database;
@@ -20,18 +18,14 @@ interface PagesContext {
   env: RaidPlannerEnv;
 }
 
-type RaidRole = "Tank" | "Healer" | "Melee DPS" | "Ranged DPS";
-type Subgroup = "A" | "B";
 type RaidGroup = 1 | 2 | 3 | 4;
 
 interface RaidAssignment {
   characterSlug: string;
-  surveyGuest?: RaidSurveyGuest;
   assignedRole: RaidRole;
   assignedSpec: string;
   offspecTank: boolean;
   offspecHealer: boolean;
-  subgroup: Subgroup;
   raidGroup: RaidGroup;
 }
 
@@ -43,8 +37,9 @@ interface RaidTeam {
 }
 
 interface RaidPlan {
+  postOuts: PostOut[];
   teams: RaidTeam[];
-  surveyLinks: SurveyCharacterLinks;
+  ignoredPosts: string[];
 }
 
 interface PlanRow {
@@ -53,14 +48,14 @@ interface PlanRow {
   updated_at: string;
 }
 
-const allowedRoles = new Set<RaidRole>(["Tank", "Healer", "Melee DPS", "Ranged DPS"]);
+const allowedRoles = new Set<RaidRole>(raidRoles);
 const allowedTeamIds = new Set<RaidTeam["id"]>(["team-a", "team-b"]);
-const allowedSubgroups = new Set<Subgroup>(["A", "B"]);
 const allowedRaidGroups = new Set<RaidGroup>([1, 2, 3, 4]);
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const emptyPlan = (): RaidPlan => ({
-  surveyLinks: {},
+  postOuts: [],
+  ignoredPosts: [],
   teams: [
     { id: "team-a", name: "Raid Team A", locked: false, assignments: [] },
     { id: "team-b", name: "Raid Team B", locked: false, assignments: [] },
@@ -72,35 +67,27 @@ const parseAssignment = (value: unknown): RaidAssignment | null => {
 
   const row = value as Record<string, unknown>;
   const characterSlug = typeof row.characterSlug === "string" ? row.characterSlug.trim().toLowerCase() : "";
-  const surveyGuest = parseRaidSurveyGuest(row.surveyGuest);
   const assignedRole = row.assignedRole as RaidRole;
   const assignedSpec = typeof row.assignedSpec === "string" ? row.assignedSpec.trim().slice(0, 64) : "";
-  const subgroup = row.subgroup as Subgroup;
   const requestedRaidGroup = typeof row.raidGroup === "number" ? row.raidGroup : 0;
   const raidGroup = allowedRaidGroups.has(requestedRaidGroup as RaidGroup)
     ? (requestedRaidGroup as RaidGroup)
-    : subgroup === "B"
-      ? 3
-      : 1;
+    : 1;
 
   if (
     !slugPattern.test(characterSlug) ||
-    (Object.hasOwn(row, "surveyGuest") && (!surveyGuest || characterSlug !== surveyGuestSlug(surveyGuest.matchKey))) ||
     !allowedRoles.has(assignedRole) ||
-    !assignedSpec ||
-    !allowedSubgroups.has(subgroup)
+    !assignedSpec
   ) {
     return null;
   }
 
   return {
     characterSlug,
-    ...(surveyGuest ? { surveyGuest } : {}),
     assignedRole,
     assignedSpec,
     offspecTank: row.offspecTank === true,
     offspecHealer: row.offspecHealer === true,
-    subgroup: raidGroup <= 2 ? "A" : "B",
     raidGroup,
   };
 };
@@ -109,6 +96,10 @@ const parsePlan = (value: unknown): RaidPlan | null => {
   if (!value || typeof value !== "object" || !Array.isArray((value as Record<string, unknown>).teams)) {
     return null;
   }
+
+  const ignoredPosts = (value as Record<string, unknown>).ignoredPosts ?? [];
+  if (!Array.isArray(ignoredPosts) || ignoredPosts.length > 5000 ||
+      ignoredPosts.some(id => typeof id !== "string" || !/^\d{17,20}(?::20\d{2}-\d{2}-\d{2})?$/.test(id))) return null;
 
   const rawTeams = (value as { teams: unknown[] }).teams;
 
@@ -141,9 +132,9 @@ const parsePlan = (value: unknown): RaidPlan | null => {
           ? (rawAssignment as Record<string, unknown>).raidGroup
           : undefined;
       if (!allowedRaidGroups.has(rawRaidGroup as RaidGroup)) {
-        const compatibleGroups: RaidGroup[] = assignment.subgroup === "A" ? [1, 2] : [3, 4];
-        assignment.raidGroup = compatibleGroups.find((group) => (groupCounts.get(group) ?? 0) < 5) ?? compatibleGroups[1];
-        assignment.subgroup = assignment.raidGroup <= 2 ? "A" : "B";
+        // Preserve positions from old plans that predate numbered groups.
+        const compatibleGroups: RaidGroup[] = (rawAssignment as Record<string, unknown>).subgroup === "B" ? [3, 4] : [1, 2, 3, 4];
+        assignment.raidGroup = compatibleGroups.find((group) => (groupCounts.get(group) ?? 0) < 5) ?? 4;
       }
 
       assignedSlugs.add(assignment.characterSlug);
@@ -159,7 +150,8 @@ const parsePlan = (value: unknown): RaidPlan | null => {
 
   return {
     teams: teams.sort((left, right) => left.id.localeCompare(right.id)),
-    surveyLinks: parseSurveyCharacterLinks((value as Record<string, unknown>).surveyLinks) ?? {},
+    postOuts: parsePostOuts((value as Record<string, unknown>).postOuts) ?? [],
+    ignoredPosts: [...new Set<string>(ignoredPosts)],
   };
 };
 
@@ -224,14 +216,13 @@ export const onRequest = async ({ request, env }: PagesContext) => {
   }
 
   const planRecord = record.plan as Record<string, unknown>;
-  if (Object.hasOwn(planRecord, "surveyLinks")) {
-    if (!parseSurveyCharacterLinks(planRecord.surveyLinks)) {
-      return jsonResponse({ ok: false, message: "Invalid survey character links." }, 400);
-    }
-  } else {
-    // Older planner clients can save teams without replacing links they do not know about.
+  if (Object.hasOwn(planRecord, "postOuts") && !parsePostOuts(planRecord.postOuts)) {
+    return jsonResponse({ ok: false, message: "Invalid post-out dates or character names." }, 400);
+  }
+  if (!Object.hasOwn(planRecord, "ignoredPosts") || !Object.hasOwn(planRecord, "postOuts")) {
     const existing = await readPlan(env.HISTORY_DB);
-    plan.surveyLinks = existing.plan.surveyLinks;
+    if (!Object.hasOwn(planRecord, "ignoredPosts")) plan.ignoredPosts = existing.plan.ignoredPosts;
+    if (!Object.hasOwn(planRecord, "postOuts")) plan.postOuts = existing.plan.postOuts;
   }
 
   const updatedAt = new Date().toISOString();

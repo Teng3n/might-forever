@@ -10,7 +10,7 @@ import Layout from "../../layouts/Layout.astro";
         <div>
           <p class="eyebrow">Officer · Raid Operations</p>
           <h1>Raid Team Planner</h1>
-          <p>Build each raid the same way it appears in game: four groups, five slots per group, and one compact place to spot role and buff gaps.</p>
+          <p>Track post-outs by raid night and move players between teams. Save plan shares your changes with officers.</p>
         </div>
         <div class="raid-planner-save-cluster">
           <span class="raid-planner-save-status" data-plan-status aria-live="polite">Loading saved plan…</span>
@@ -19,11 +19,44 @@ import Layout from "../../layouts/Layout.astro";
         </div>
       </section>
 
+      <section class="panel raid-week" data-raid-week hidden aria-label="Weekly post-outs">
+        <header>
+          <div>
+            <p class="eyebrow">Post-outs · Pacific time</p>
+            <h2 data-week-range></h2>
+          </div>
+          <div class="raid-week-actions">
+            <button type="button" class="filter-button is-subtle" data-week-step="-1">Previous</button>
+            <button type="button" class="filter-button is-subtle" data-week-step="0">This week</button>
+            <button type="button" class="filter-button is-subtle" data-week-step="1">Next week</button>
+          </div>
+        </header>
+        <div class="raid-week-teams" data-week-teams></div>
+        <details class="raid-date-tools">
+          <summary>Add a date range or import post-outs</summary>
+          <form class="raid-week-actions" data-range-form>
+            <label class="field">Player<select name="player" required></select></label>
+            <label class="field">From<input type="date" name="start" required /></label>
+            <label class="field">Through<input type="date" name="end" required /></label>
+            <button class="filter-button is-subtle" type="submit">Mark out</button>
+            <label class="field">Import dates<input type="file" accept=".json" data-import-dates /></label>
+          </form>
+          <p class="info-note" data-range-status aria-live="polite"></p>
+        </details>
+        <p class="info-note" data-post-status aria-live="polite"></p>
+        <details class="raid-post-review">
+          <summary data-post-count>Recent Discord posts</summary>
+          <div data-post-list></div>
+        </details>
+        <div class="raid-week-outs" data-off-night hidden></div>
+        <p class="info-note">A red ! flags a post-out. OUT means the player is unavailable on the selected night. Check undated posts before changing coverage. Discord announcements use the regular roster.</p>
+      </section>
+
       <section class="raid-planner-summary" aria-label="Raid planner summary">
         <article class="stat-card">
-          <span>Raid opt-ins</span>
-          <strong data-raid-opt-in-count>—</strong>
-          <small>From the raid survey</small>
+          <span>Level 60</span>
+          <strong data-level-cap-count>—</strong>
+          <small>Guild characters</small>
         </article>
         <article class="stat-card">
           <span>Assigned</span>
@@ -33,18 +66,17 @@ import Layout from "../../layouts/Layout.astro";
         <article class="stat-card">
           <span>Unassigned</span>
           <strong data-unassigned-count>—</strong>
-          <small>Raid opt-ins available</small>
+          <small>Level 60 and available</small>
         </article>
         <article class="stat-card">
-          <span>Split-ready tanks</span>
+          <span>Tank options</span>
           <strong data-tank-ready-count>—</strong>
           <small>Tank or tank off-spec</small>
         </article>
       </section>
 
       <section class="panel raid-frame-guide">
-        <span><strong>Groups 1–2</strong> become the first 10-player raid.</span>
-        <span><strong>Groups 3–4</strong> become the second 10-player raid.</span>
+        <span>Each 20-player team has four groups of five.</span>
         <span>Drag onto an empty slot to move, or onto another player to swap their team and group positions.</span>
       </section>
 
@@ -62,7 +94,7 @@ import Layout from "../../layouts/Layout.astro";
       </section>
 
       <section class="raid-planner-loading panel" data-planner-loading>
-        Loading the guild roster, raid survey, and saved plan…
+        Loading the guild roster and saved plan…
       </section>
 
       <section class="raid-frame-app" data-planner-workspace hidden>
@@ -89,9 +121,7 @@ import Layout from "../../layouts/Layout.astro";
           </div>
           <div class="raid-frame-pool-list" data-player-pool-list></div>
           <p class="raid-player-pool-empty" data-player-pool-empty hidden></p>
-          <p class="raid-player-pool-empty" data-unmatched-survey-notice hidden>
-            <a href="#unmatched-survey-responses" data-unmatched-survey-link></a>
-          </p>
+
         </section>
         <nav class="raid-team-switcher" data-team-switcher aria-label="Raid team"></nav>
         <div class="raid-frame-main">
@@ -101,50 +131,20 @@ import Layout from "../../layouts/Layout.astro";
             <section id="raid-buffs" class="panel raid-frame-buffs" aria-label="Forever raid buffs" data-buff-panel></section>
           </div>
         </div>
-        <section id="unmatched-survey-responses" class="panel" aria-labelledby="unmatched-survey-heading" data-unmatched-survey-review hidden>
-          <div class="section-heading inline">
-            <div>
-              <h2 id="unmatched-survey-heading">Unmatched survey responses</h2>
-              <p class="raid-player-pool-empty" data-unmatched-survey-summary></p>
-            </div>
-            <button class="filter-button" type="button" data-save-survey-plan disabled>Save plan</button>
-          </div>
-          <div class="table-shell" data-unmatched-survey-table hidden>
-            <table class="data-table" aria-labelledby="unmatched-survey-heading">
-              <thead>
-                <tr>
-                  <th scope="col">Submitted main</th>
-                  <th scope="col">Submitted class</th>
-                  <th scope="col">Raid interest</th>
-                  <th scope="col">Match issue</th>
-                  <th scope="col">Raid planning</th>
-                </tr>
-              </thead>
-              <tbody data-unmatched-survey-rows></tbody>
-            </table>
-          </div>
-          <details class="raid-survey-character-links" data-saved-survey-links hidden>
-            <summary data-saved-survey-links-heading>Manual character links</summary>
-            <ul class="raid-survey-link-list" data-saved-survey-link-list></ul>
-          </details>
-          <p class="raid-player-pool-empty" data-survey-link-status aria-live="polite"></p>
-        </section>
       </section>
     </main>
   </OfficerGate>
 </Layout>
 
 <script>
+  import {
+    resolvePostOuts, type DiscordPost, groupPostOuts, nightCoverage, pacificToday, parsePostOuts, postOutRange,
+    raidDates, raidReset, raidSchedules, shiftDay, type PostOut,
+  } from "../../lib/raidPostOuts";
   import { getForeverRaidBuffCoverage, type ForeverRaidGroup } from "../../lib/foreverRaidBuffs";
   import { optimizeRaidGroups, orderRaidGroupSlots } from "../../lib/raidGroupOptimizer";
-  import {
-    matchRaidSurveyResponses, normalizeRaidSurveyName, parseRaidRole, parseRaidSurveyGuest, raidRoles, surveyGuestSlug,
-    type RaidInterestResponse, type RaidRole, type RaidSurveyGuest, type SurveyCharacterLinks, type UnmatchedRaidSurveyResponse,
-  } from "../../lib/raidSurveyEligibility";
-
-  type Subgroup = "A" | "B";
+  import { parseRaidRole, raidRoles, type RaidRole } from "../../lib/raidRoles";
   type TeamId = "team-a" | "team-b";
-  type CoverageView = "20" | "A" | "B";
   type RaidGroup = ForeverRaidGroup;
 
   type PlannerMember = {
@@ -156,18 +156,15 @@ import Layout from "../../layouts/Layout.astro";
     specialization: string;
     role: string;
     profileUrl?: string;
-    surveyGuest?: RaidSurveyGuest;
   };
   type RosterMember = PlannerMember & { id: number; level: number; profileUrl: string };
 
   type RaidAssignment = {
     characterSlug: string;
-    surveyGuest?: RaidSurveyGuest;
     assignedRole: RaidRole;
     assignedSpec: string;
     offspecTank: boolean;
     offspecHealer: boolean;
-    subgroup: Subgroup;
     raidGroup: RaidGroup;
   };
 
@@ -178,10 +175,9 @@ import Layout from "../../layouts/Layout.astro";
     assignments: RaidAssignment[];
   };
 
-  type RaidPlan = { teams: RaidTeam[]; surveyLinks: SurveyCharacterLinks };
+  type RaidPlan = { teams: RaidTeam[]; postOuts: PostOut[]; ignoredPosts: string[] };
   type PlannerResponse = { ok: true; plan: RaidPlan; version: number; updatedAt: string | null };
   type RosterResponse = { ok: true; members: RosterMember[] };
-  type RaidInterestResult = { ok: true; source: "live" | "synced"; responses: RaidInterestResponse[] };
   type DiscordConfirmation = { discordUserId: string; discordName: string; teamId: TeamId };
   type DiscordPublication = {
     channelId: string;
@@ -243,14 +239,6 @@ import Layout from "../../layouts/Layout.astro";
     dps: "M9 14 19 4h3v3L12 17M7 12l7 7m-4-4-5 5m-2-1 2 2",
     unknown: "M8.5 8a3.5 3.5 0 0 1 7 0c0 2.5-3.5 2.5-3.5 5m0 4h.01",
   };
-  const matchIssueLabels: Record<UnmatchedRaidSurveyResponse["reason"], string> = {
-    "missing-name": "No main character provided",
-    "no-name-match": "Name not found on the guild roster",
-    "class-mismatch": "Name matches a different class",
-    "ambiguous-name": "Name matches multiple characters",
-    "linked-character-unavailable": "Linked character is missing from the guild roster",
-  };
-
   const planner = document.querySelector<HTMLElement>("[data-raid-planner]");
   const workspace = planner?.querySelector<HTMLElement>("[data-planner-workspace]");
   const loading = planner?.querySelector<HTMLElement>("[data-planner-loading]");
@@ -261,16 +249,9 @@ import Layout from "../../layouts/Layout.astro";
   const poolList = planner?.querySelector<HTMLElement>("[data-player-pool-list]");
   const poolDropzone = planner?.querySelector<HTMLElement>("[data-player-pool-dropzone]");
   const poolEmpty = planner?.querySelector<HTMLElement>("[data-player-pool-empty]");
-  const unmatchedNotice = planner?.querySelector<HTMLElement>("[data-unmatched-survey-notice]");
-  const unmatchedReview = planner?.querySelector<HTMLElement>("[data-unmatched-survey-review]");
-  const unmatchedTable = planner?.querySelector<HTMLElement>("[data-unmatched-survey-table]");
-  const unmatchedRows = planner?.querySelector<HTMLElement>("[data-unmatched-survey-rows]");
-  const savedLinksPanel = planner?.querySelector<HTMLDetailsElement>("[data-saved-survey-links]");
-  const savedLinkList = planner?.querySelector<HTMLElement>("[data-saved-survey-link-list]");
   const search = planner?.querySelector<HTMLInputElement>("[data-player-search]");
   const roleFilter = planner?.querySelector<HTMLSelectElement>("[data-player-role-filter]");
   const saveButton = planner?.querySelector<HTMLButtonElement>("[data-save-plan]");
-  const saveSurveyButton = planner?.querySelector<HTMLButtonElement>("[data-save-survey-plan]");
   const reloadButton = planner?.querySelector<HTMLButtonElement>("[data-reload-plan]");
   const status = planner?.querySelector<HTMLElement>("[data-plan-status]");
   const discordPanel = planner?.querySelector<HTMLElement>("[data-discord-panel]");
@@ -281,17 +262,22 @@ import Layout from "../../layouts/Layout.astro";
   const publishDiscordButton = planner?.querySelector<HTMLButtonElement>("[data-publish-discord]");
 
   let roster: RosterMember[] = [];
-  let surveyResponses: RaidInterestResponse[] | null = null;
-  const surveyResponsesByKey = new Map<string, RaidInterestResponse>();
-  const eligibleGuests = new Map<string, PlannerMember>();
-  let eligibility: ReturnType<typeof matchRaidSurveyResponses> | null = null;
-  let surveySource: RaidInterestResult["source"] = "synced";
-  let plan: RaidPlan = { teams: [], surveyLinks: {} };
+  let plan: RaidPlan = { teams: [], postOuts: [], ignoredPosts: [] };
+  const weekPanel = planner?.querySelector<HTMLElement>("[data-raid-week]");
+  let reset = raidReset(pacificToday());
+  const selectedNights = new Map<TeamId, string>();
+  const nightFor = (team: RaidTeam) => {
+    const dates = raidDates(team.id, reset);
+    return selectedNights.get(team.id) ?? dates.find(day => day >= pacificToday()) ?? dates[0];
+  };
+  const coverageFor = (team: RaidTeam) => nightCoverage(team.assignments, synced.entries, nightFor(team));
+  const dayLabel = (date: string) => new Date(date).toLocaleDateString("en-US", {
+    weekday: "short", month: "short", day: "numeric", timeZone: "UTC",
+  });
   let version = 0;
   let updatedAt: string | null = null;
   let dirty = false;
   let saving = false;
-  let surveyLinksDirty = false;
   let loaded = false;
   let loadInFlight = false;
   let draggedSlug = "";
@@ -308,7 +294,6 @@ import Layout from "../../layouts/Layout.astro";
   let discordUnmatchedReactors: DiscordStatusResponse["unmatchedReactors"] = [];
   const discordConfirmations = new Map<string, DiscordConfirmation>();
   let activeTeamId: TeamId = "team-a";
-  const coverageViews = new Map<TeamId, CoverageView>([["team-a", "20"], ["team-b", "20"]]);
 
   const setText = (selector: string, value: string | number) => {
     const element = planner?.querySelector<HTMLElement>(selector);
@@ -317,23 +302,7 @@ import Layout from "../../layouts/Layout.astro";
   const getActiveTeam = () => plan.teams.find((team) => team.id === activeTeamId) ?? plan.teams[0];
   const getTeamForSlug = (slug: string) => plan.teams.find((team) => team.assignments.some((assignment) => assignment.characterSlug === slug));
   const getAssignment = (slug: string) => getTeamForSlug(slug)?.assignments.find((assignment) => assignment.characterSlug === slug);
-  const createGuestMember = (guest: RaidSurveyGuest): PlannerMember => ({
-    slug: surveyGuestSlug(guest.matchKey),
-    name: guest.name,
-    firstName: guest.name.split(/\s+/, 1)[0],
-    level: null,
-    className: Object.keys(classSpecs).find((name) => name.toLowerCase() === guest.className.toLowerCase()) ?? guest.className,
-    specialization: "Unknown",
-    role: surveyResponsesByKey.get(guest.matchKey)?.mainRole ?? "",
-    surveyGuest: guest,
-  });
-  const getMember = (slug: string): PlannerMember | undefined => {
-    const member = roster.find((member) => member.slug === slug) ?? eligibleGuests.get(slug);
-    if (member) return member;
-    const savedGuest = getAssignment(slug)?.surveyGuest;
-    return savedGuest ? createGuestMember(savedGuest) : undefined;
-  };
-  const getSubgroup = (group: RaidGroup): Subgroup => group <= 2 ? "A" : "B";
+  const getMember = (slug: string) => roster.find(member => member.slug === slug);
   const canonicalSpecialization = (value: string) => specializationAliases[value] ?? value;
   const getRaidRoleForSpecialization = (className: string, specialization: string): RaidRole | null => {
     const spec = canonicalSpecialization(specialization);
@@ -360,11 +329,9 @@ import Layout from "../../layouts/Layout.astro";
     [...new Set([assignedSpec, member.specialization, ...(classSpecs[member.className] ?? []), "Unknown"]
       .map(canonicalSpecialization).filter(Boolean))];
   const getPreferredRaidRole = (member: PlannerMember) =>
-    enforceClassRole(member, eligibility?.eligibleRolesBySlug.get(member.slug) ?? parseRaidRole(member.role));
-  const isRaidOptIn = (slug: string) => eligibleGuests.has(slug) || (eligibility?.eligibleRolesBySlug.has(slug) ?? false);
-  const canAddSearchResult = (member: PlannerMember) =>
-    isRaidOptIn(member.slug) || Boolean(eligibility && !member.surveyGuest && !eligibility.responsesBySlug.has(member.slug));
-  const getPoolQuery = () => normalizeRaidSurveyName(search?.value ?? "");
+    enforceClassRole(member, getRaidRoleForSpecialization(member.className, member.specialization) ?? parseRaidRole(member.role));
+  const normalizeName = (value: string) => value.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  const getPoolQuery = () => normalizeName(search?.value ?? "");
   const withinOneEdit = (left: string, right: string) => {
     const [shorter, longer] = left.length <= right.length ? [left, right] : [right, left];
     if (longer.length - shorter.length > 1) return false;
@@ -375,39 +342,9 @@ import Layout from "../../layouts/Layout.astro";
   };
   const matchesRosterName = (member: PlannerMember, query: string) => {
     if (!query) return false;
-    const name = normalizeRaidSurveyName(member.name);
+    const name = normalizeName(member.name);
     return name.includes(query) || (query.length >= 5 &&
-      (withinOneEdit(name, query) || withinOneEdit(normalizeRaidSurveyName(member.firstName), query)));
-  };
-  const getGuestGuildSlug = (guest: RaidSurveyGuest) => eligibility?.matchedSlugsByKey.get(guest.matchKey)
-    ?? roster.find((member) => member.id === plan.surveyLinks[guest.matchKey])?.slug;
-  const reconcileSurveyGuests = () => {
-    const assignments = plan.teams.flatMap((team) => team.assignments);
-    const assigned = new Set(assignments.map((assignment) => assignment.characterSlug));
-    for (const assignment of assignments) {
-      if (!assignment.surveyGuest) continue;
-      const guildSlug = getGuestGuildSlug(assignment.surveyGuest);
-      if (!guildSlug || assigned.has(guildSlug)) continue;
-      assigned.add(guildSlug);
-      if (selectedAssignmentSlug === assignment.characterSlug) selectedAssignmentSlug = guildSlug;
-      assignment.characterSlug = guildSlug;
-      delete assignment.surveyGuest;
-      markDirty();
-    }
-  };
-  const refreshSurveyMatches = () => {
-    eligibility = surveyResponses ? matchRaidSurveyResponses(roster, surveyResponses, plan.surveyLinks) : null;
-    surveyResponsesByKey.clear();
-    eligibleGuests.clear();
-    for (const response of surveyResponses ?? []) {
-      if (response.matchKey) surveyResponsesByKey.set(response.matchKey, response);
-    }
-    for (const response of eligibility?.unmatchedResponses ?? []) {
-      if (!response.interested || (response.reason !== "no-name-match" && response.reason !== "linked-character-unavailable")) continue;
-      const guest = parseRaidSurveyGuest(response);
-      if (guest) eligibleGuests.set(surveyGuestSlug(guest.matchKey), createGuestMember(guest));
-    }
-    reconcileSurveyGuests();
+      (withinOneEdit(name, query) || withinOneEdit(normalizeName(member.firstName), query)));
   };
   const isTankReady = (assignment: RaidAssignment) => assignment.assignedRole === "Tank" || assignment.offspecTank;
   const isHealerReady = (assignment: RaidAssignment) => assignment.assignedRole === "Healer" || assignment.offspecHealer;
@@ -422,7 +359,6 @@ import Layout from "../../layouts/Layout.astro";
   const updateStatus = () => {
     if (!status || !saveButton || !reloadButton) return;
     saveButton.disabled = !loaded || !dirty || saving;
-    if (saveSurveyButton) saveSurveyButton.disabled = saveButton.disabled;
     reloadButton.disabled = !loaded || saving;
     status.textContent = statusMessage || (saving ? "Saving raid plan…" : dirty ? "Unsaved changes" : formatTimestamp(updatedAt));
   };
@@ -484,19 +420,6 @@ import Layout from "../../layouts/Layout.astro";
     return button;
   };
 
-  const normalizeGroups = () => {
-    for (const team of plan.teams) {
-      const counts = new Map<RaidGroup, number>(groupNumbers.map((group) => [group, 0]));
-      for (const assignment of team.assignments) {
-        let group = groupNumbers.includes(assignment.raidGroup) ? assignment.raidGroup : assignment.subgroup === "B" ? 3 : 1;
-        if ((counts.get(group) ?? 0) >= 5) group = groupNumbers.find((candidate) => (counts.get(candidate) ?? 0) < 5) ?? 4;
-        assignment.raidGroup = group;
-        assignment.subgroup = getSubgroup(group);
-        counts.set(group, (counts.get(group) ?? 0) + 1);
-      }
-    }
-  };
-
   const reconcileAssignmentMetadata = () => {
     let updates = 0;
     for (const assignment of plan.teams.flatMap((team) => team.assignments)) {
@@ -553,26 +476,21 @@ import Layout from "../../layouts/Layout.astro";
     const member = getMember(slug);
     if (saving || !target || !member || target.locked || source?.locked) return;
     const current = source?.assignments.find((assignment) => assignment.characterSlug === slug);
-    if (!current && !isRaidOptIn(slug) && !(canAddSearchResult(member) && matchesRosterName(member, getPoolQuery()))) return;
+    if (!current && member.level !== levelCap) return;
     const targetCount = target.assignments.filter((assignment) => assignment.raidGroup === group && assignment.characterSlug !== slug).length;
     if (targetCount >= 5 || (source?.id !== target.id && target.assignments.length >= 20)) return;
 
     if (source && source.id !== target.id) source.assignments = source.assignments.filter((assignment) => assignment.characterSlug !== slug);
     const role = getPreferredRaidRole(member);
-    const armoryRole = enforceClassRole(member, parseRaidRole(member.role));
     const assignment = current ?? {
       characterSlug: slug,
-      ...(member.surveyGuest ? { surveyGuest: member.surveyGuest } : {}),
       assignedRole: role ?? "Ranged DPS",
-      // A survey role does not identify the talent spec when it differs from the Armory role.
-      assignedSpec: role === armoryRole ? canonicalSpecialization(member.specialization || "Unknown") : "Unknown",
+      assignedSpec: canonicalSpecialization(member.specialization || "Unknown"),
       offspecTank: false,
       offspecHealer: false,
-      subgroup: getSubgroup(group),
       raidGroup: group,
     };
     assignment.raidGroup = group;
-    assignment.subgroup = getSubgroup(group);
     if (!target.assignments.includes(assignment)) target.assignments.push(assignment);
     activeTeamId = target.id;
     selectedPoolSlug = "";
@@ -598,9 +516,7 @@ import Layout from "../../layouts/Layout.astro";
       targetTeam.assignments.push(sourceAssignment);
     }
     sourceAssignment.raidGroup = targetGroup;
-    sourceAssignment.subgroup = getSubgroup(targetGroup);
     targetAssignment.raidGroup = sourceGroup;
-    targetAssignment.subgroup = getSubgroup(sourceGroup);
     activeTeamId = targetTeam.id;
     selectedPoolSlug = "";
     selectedAssignmentSlug = sourceSlug;
@@ -620,7 +536,6 @@ import Layout from "../../layouts/Layout.astro";
     activeTeamId = team.id;
     team.assignments = team.assignments.filter((assignment) => assignment.characterSlug !== slug);
     selectedAssignmentSlug = "";
-    reconcileSurveyGuests();
     markDirty();
     render();
   };
@@ -646,10 +561,9 @@ import Layout from "../../layouts/Layout.astro";
       const group = optimized.groups.get(assignment.characterSlug);
       if (!group) continue;
       assignment.raidGroup = group;
-      assignment.subgroup = getSubgroup(group);
     }
     markDirty();
-    statusMessage = "10-mans arranged by main tank, off-tank, healers, class/spec diversity, then buff coverage. Save plan to keep this change.";
+    statusMessage = "Groups balanced across the 20-player raid. Save plan to keep this change.";
     render();
   };
 
@@ -664,13 +578,12 @@ import Layout from "../../layouts/Layout.astro";
     if (!teamSwitcher) return;
     teamSwitcher.replaceChildren();
     for (const team of plan.teams) {
-      const tanks = team.assignments.filter((assignment) => assignment.assignedRole === "Tank").length;
-      const healers = team.assignments.filter((assignment) => assignment.assignedRole === "Healer").length;
+      const { tanks, healers, available } = coverageFor(team);
       const button = createButton("", `raid-team-switch ${team.id === activeTeamId ? "is-active" : ""}`, () => selectTeam(team.id));
       const name = document.createElement("strong");
       const summary = document.createElement("span");
       name.textContent = team.name;
-      summary.textContent = `${team.assignments.length}/20 · ${tanks}T · ${healers}H`;
+      summary.textContent = `${dayLabel(nightFor(team))} · ${available.length}/20 · ${tanks}T · ${healers}H`;
       button.append(name, summary);
       button.setAttribute("aria-pressed", String(team.id === activeTeamId));
       teamSwitcher.append(button);
@@ -700,28 +613,13 @@ import Layout from "../../layouts/Layout.astro";
     const query = getPoolQuery();
     const selectedRole = roleFilter?.value ?? "all";
     const isSearching = query.length > 0;
-    if (roleFilter) roleFilter.disabled = !eligibility || isSearching;
-    const pool = [...roster, ...eligibleGuests.values()];
-    if (isSearching) {
-      for (const slug of assigned.keys()) {
-        const guest = getAssignment(slug)?.surveyGuest;
-        if (guest && !eligibleGuests.has(slug)) pool.push(createGuestMember(guest));
-      }
-    }
-    const matches = (isSearching ? pool.filter((member) => matchesRosterName(member, query)) : pool)
-      .sort((left, right) => left.name.localeCompare(right.name));
-    const visible = matches.filter((member) => {
-      if (assigned.has(member.slug)) return false;
-      if (isSearching) return canAddSearchResult(member);
-      return isRaidOptIn(member.slug) && (selectedRole === "all" || getPreferredRaidRole(member) === selectedRole);
-    });
-    const unavailable = isSearching
-      ? matches.filter((member) => assigned.has(member.slug) || !canAddSearchResult(member))
-      : [];
-    if (!visible.some((member) => member.slug === selectedPoolSlug)) selectedPoolSlug = "";
-    const sourceLabel = !eligibility ? "Survey unavailable" : surveySource === "live" ? "Live survey" : "Synced survey";
-    setText("[data-visible-pool-count]", isSearching ? `${matches.length} matching · ${sourceLabel}`
-      : eligibility ? `${visible.length} available · ${sourceLabel}` : sourceLabel);
+    const matches = roster.filter(member => member.level === levelCap &&
+      (!isSearching || matchesRosterName(member, query)) &&
+      (selectedRole === "all" || getPreferredRaidRole(member) === selectedRole));
+    const visible = matches.filter(member => !assigned.has(member.slug));
+    const unavailable = isSearching ? matches.filter(member => assigned.has(member.slug)) : [];
+    if (!visible.some(member => member.slug === selectedPoolSlug)) selectedPoolSlug = "";
+    setText("[data-visible-pool-count]", visible.length + " available · Level 60");
 
     const addHeading = (text: string) => {
       const heading = document.createElement("div");
@@ -730,17 +628,13 @@ import Layout from "../../layouts/Layout.astro";
       poolList.append(heading);
     };
 
-    const optIns = visible.filter((member) => isRaidOptIn(member.slug));
-    const otherResults = visible.filter((member) => !isRaidOptIn(member.slug));
-    for (const member of [...optIns, ...otherResults]) {
-      if (member === otherResults[0]) addHeading("No matched survey response");
+    for (const member of visible) {
       const card = document.createElement("button");
       const name = document.createElement("strong");
       const role = getPreferredRaidRole(member);
       const roleLabel = role ?? "Role unknown";
-      const surveyLabel = isRaidOptIn(member.slug) ? "" : " · No matched survey response";
       const levelLabel = member.level === null ? "" : `Level ${member.level} `;
-      const description = `${member.name} · ${levelLabel}${member.className} · ${roleLabel}${surveyLabel}`;
+      const description = `${member.name} · ${levelLabel}${member.className} · ${roleLabel}`;
       card.type = "button";
       card.className = "raid-frame-pool-row";
       card.draggable = true;
@@ -752,12 +646,6 @@ import Layout from "../../layouts/Layout.astro";
       card.setAttribute("aria-pressed", String(isSelected));
       name.textContent = member.name;
       card.append(name);
-      if (member.level !== null && member.level < levelCap) {
-        const level = document.createElement("span");
-        level.className = "raid-frame-pool-level";
-        level.textContent = String(member.level);
-        card.append(level);
-      }
       card.append(createPoolRoleIcon(role));
       card.addEventListener("click", (event) => {
         if (event.detail > 1) return;
@@ -792,153 +680,15 @@ import Layout from "../../layouts/Layout.astro";
       row.style.setProperty("--class-color", classColors[member.className] ?? "#7c8cff");
       name.textContent = member.name;
       name.title = `${member.name} · ${member.level === null ? "" : `Level ${member.level} `}${member.className}`;
-      reason.textContent = team ? `Assigned to ${team}` : !eligibility ? "Survey unavailable" : "No confirmed raid opt-in";
+      reason.textContent = `Assigned to ${team}`;
       row.append(name, reason);
       poolList.append(row);
     }
     if (poolEmpty) {
       poolEmpty.hidden = visible.length > 0 || unavailable.length > 0;
-      poolEmpty.textContent = isSearching ? "No characters match that name."
-        : !eligibility ? "Raid survey responses could not load. Use Reload to try again."
-        : selectedRole !== "all" ? "No unassigned raid opt-ins match this role."
-        : "No unassigned survey respondents have opted in to raid.";
+      poolEmpty.textContent = isSearching ? "No level-60 characters match these filters."
+        : "No unassigned level-60 characters match this role.";
     }
-  };
-
-  const changeSurveyLink = (key: string, characterId: number | null) => {
-    if (!loaded || saving) return;
-    if (characterId !== null) {
-      const member = roster.find((member) => member.id === characterId);
-      if (!member) return;
-      if (getAssignment(surveyGuestSlug(key)) && getAssignment(member.slug)) {
-        setText("[data-survey-link-status]", "The guild character already has a raid slot. Remove that slot before linking this response.");
-        return;
-      }
-    }
-    if (characterId === null) {
-      delete plan.surveyLinks[key];
-    } else {
-      plan.surveyLinks[key] = characterId;
-      if (savedLinksPanel) savedLinksPanel.open = true;
-    }
-    surveyLinksDirty = true;
-    markDirty();
-    setText("[data-survey-link-status]", characterId === null
-      ? "Link removed. Save plan to keep this change."
-      : "Character linked. Save plan to keep this match.");
-    refreshSurveyMatches();
-    render();
-  };
-
-  const createCharacterPicker = (key: string, label: string, candidateIds: number[] = []) => {
-    const control = document.createElement("div");
-    control.className = "raid-survey-link-controls";
-    const select = document.createElement("select");
-    select.setAttribute("aria-label", `Guild character for ${label}`);
-    select.disabled = saving;
-    const placeholder = document.createElement("option");
-    placeholder.value = "";
-    placeholder.textContent = "Choose a guild character";
-    select.append(placeholder);
-
-    const orderedRoster = candidateIds.length ? [...roster].sort((left, right) =>
-      Number(candidateIds.includes(right.id)) - Number(candidateIds.includes(left.id)),
-    ) : roster;
-    for (const member of orderedRoster) {
-      const option = document.createElement("option");
-      option.value = String(member.id);
-      option.textContent = `${member.name} · ${member.className} · ${member.level}`;
-      select.append(option);
-    }
-
-    const currentId = plan.surveyLinks[key];
-    if (currentId !== undefined && roster.some((member) => member.id === currentId)) select.value = String(currentId);
-    const button = createButton(currentId === undefined ? "Link" : "Update link", "filter-button is-subtle", () => {
-      if (select.value) changeSurveyLink(key, Number(select.value));
-    });
-    button.disabled = true;
-    select.addEventListener("change", () => {
-      button.disabled = saving || !select.value || Number(select.value) === currentId;
-    });
-    control.append(select, button);
-    return control;
-  };
-
-  const surveyName = (response: RaidInterestResponse) =>
-    !response.name.trim() || response.name.trim().toLowerCase() === "unknown player" ? "Main not provided" : response.name;
-
-  const renderUnmatchedSurvey = () => {
-    const responses = eligibility?.unmatchedResponses ?? [];
-    const count = responses.length;
-    const links = Object.entries(plan.surveyLinks);
-    const responseLabel = count === 1 ? "response" : "responses";
-    if (unmatchedNotice) unmatchedNotice.hidden = count === 0;
-    if (unmatchedReview) unmatchedReview.hidden = !eligibility && links.length === 0;
-    if (unmatchedTable) unmatchedTable.hidden = count === 0;
-    setText("[data-unmatched-survey-link]", `Review ${count} unmatched survey ${responseLabel}`);
-
-    const optIns = responses.filter((response) => response.interested).length;
-    setText("[data-unmatched-survey-summary]", !eligibility ? "Survey responses are unavailable." : count
-      ? `${optIns} of ${count} unmatched ${responseLabel} opted in to raid.`
-      : "No unmatched survey responses.");
-
-    unmatchedRows?.replaceChildren(...responses.map((response) => {
-      const row = document.createElement("tr");
-      const name = document.createElement("th");
-      name.scope = "row";
-      name.textContent = surveyName(response);
-      const className = document.createElement("td");
-      className.textContent = response.className || "—";
-      const interest = document.createElement("td");
-      interest.textContent = response.interested ? "Opted in" : "No confirmed opt-in";
-      const reason = document.createElement("td");
-      reason.textContent = matchIssueLabels[response.reason];
-      if (response.candidates.length) {
-        const candidates = document.createElement("div");
-        candidates.className = "raid-player-pool-empty";
-        candidates.textContent = response.candidates.map((member) => `${member.name} (${member.className})`).join(", ");
-        reason.append(candidates);
-      }
-      const action = document.createElement("td");
-      if (response.matchKey) {
-        const slug = surveyGuestSlug(response.matchKey);
-        const assignedTeam = getTeamForSlug(slug);
-        const activeTeam = getActiveTeam();
-        if (assignedTeam) {
-          const note = document.createElement("p");
-          note.className = "raid-player-pool-empty";
-          note.textContent = `Assigned to ${assignedTeam.name}`;
-          action.append(note);
-        } else if (eligibleGuests.has(slug)) {
-          const add = createButton("Add to raid", "filter-button is-subtle raid-survey-add", () => addToFirstOpenSlot(slug));
-          add.disabled = saving || !activeTeam || activeTeam.locked || !firstOpenGroup(activeTeam);
-          if (activeTeam) add.title = `Add to ${activeTeam.name}`;
-          action.append(add);
-        }
-        action.append(createCharacterPicker(response.matchKey, surveyName(response), response.candidates.map((member) => member.id)));
-      } else {
-        action.textContent = "No stable response identifier";
-      }
-      row.append(name, className, interest, reason, action);
-      return row;
-    }));
-
-    if (savedLinksPanel) savedLinksPanel.hidden = links.length === 0;
-    setText("[data-saved-survey-links-heading]", `Manual character links (${links.length})`);
-    savedLinkList?.replaceChildren(...links.map(([key, id]) => {
-      const item = document.createElement("li");
-      const response = surveyResponsesByKey.get(key);
-      const member = roster.find((candidate) => candidate.id === id);
-      const label = response ? surveyName(response) : "Response unavailable";
-      const summary = document.createElement("strong");
-      summary.textContent = `${label} → ${member?.name ?? `Character ID ${id}`}`;
-      const controls = createCharacterPicker(key, label);
-      const remove = createButton("Remove link", "filter-button is-subtle", () => changeSurveyLink(key, null));
-      remove.disabled = saving;
-      controls.append(remove);
-      item.append(summary, controls);
-      return item;
-    }));
   };
 
   const createRoleMetric = (label: string, value: number, target: number) => {
@@ -948,7 +698,290 @@ import Layout from "../../layouts/Layout.astro";
     return item;
   };
 
-  const renderSlot = (team: RaidTeam, group: RaidGroup, assignment?: RaidAssignment) => {
+  const playerName = (slug: string) => getMember(slug)?.name ?? slug;
+  const rangeForm = weekPanel?.querySelector<HTMLFormElement>("[data-range-form]");
+  const addDates = (entries: PostOut[] | null) => {
+    if (saving || !loaded) return;
+    const merged = entries?.length && parsePostOuts([...plan.postOuts, ...entries]);
+    const missing = entries?.filter(entry => !getAssignment(entry.characterSlug));
+    if (!merged || !entries) {
+      setText("[data-range-status]", "Check the dates and player. Enter up to one year at a time.");
+    } else if (missing?.length) {
+      setText("[data-range-status]", "No changes made. Unassigned players include " + [...new Set(missing.map(entry => entry.characterSlug))].join(", "));
+    } else {
+      const count = merged.length - plan.postOuts.length;
+      setText("[data-range-status]", count ? "Added " + count + (count === 1 ? " absence." : " absences.") + " Save plan to keep them." : "These dates are already recorded.");
+      if (!count) return;
+      plan.postOuts = merged;
+      reset = raidReset(entries[0].date);
+      selectedNights.clear();
+      markDirty();
+      render();
+    }
+  };
+  rangeForm?.addEventListener("submit", event => {
+    event.preventDefault();
+    const fields = new FormData(rangeForm);
+    addDates(postOutRange(String(fields.get("player")), String(fields.get("start")), String(fields.get("end"))));
+  });
+  const importDates = weekPanel?.querySelector<HTMLInputElement>("[data-import-dates]");
+  importDates?.addEventListener("change", async () => {
+    const file = importDates.files?.[0];
+    if (!file) return;
+    importDates.value = "";
+    try {
+      const entries = file.size <= 500000 ? parsePostOuts(JSON.parse(await file.text())) : null;
+      if (!entries?.length) throw new Error();
+      addDates(entries);
+    } catch {
+      setText("[data-range-status]", "Choose a JSON list of characterSlug and date pairs under 500 KB.");
+    }
+  });
+  let recentPosts: DiscordPost[] = [];
+  let synced = resolvePostOuts([], [], [], []);
+  let syncRequest: AbortController | undefined;
+  let syncFailed = false;
+  let lastSync = "";
+  const resetPosts = () => {
+    syncRequest?.abort();
+    syncRequest = undefined;
+    recentPosts = [];
+    synced = resolvePostOuts([], [], [], []);
+    lastSync = "";
+    syncFailed = false;
+    weekPanel?.querySelector("[data-post-list]")?.replaceChildren();
+  };
+
+  const syncPosts = async () => {
+    if (!loaded || syncRequest || document.hidden) return;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort("timeout"), 20000);
+    syncRequest = controller;
+    try {
+      const result = await fetchJson<{ posts: DiscordPost[] }>("/api/officer-raid-discord?view=post-outs", {
+        cache: "no-store", signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      const changed = !lastSync || syncFailed || JSON.stringify(recentPosts) !== JSON.stringify(result.posts);
+      recentPosts = result.posts;
+      syncFailed = false;
+      lastSync = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" });
+      if (changed) render();
+      else renderSyncStatus();
+    } catch {
+      if (controller !== syncRequest) return;
+      syncFailed = true;
+      renderSyncStatus();
+    } finally {
+      window.clearTimeout(timeout);
+      if (syncRequest === controller) syncRequest = undefined;
+    }
+  };
+
+  const renderSyncStatus = () => {
+    const message = syncFailed ? (lastSync ? "Sync failed · Showing posts from " + lastSync + " PT" : "Sync failed · Showing manual absences only")
+      : lastSync ? "Synced " + lastSync + " PT" : "Checking Discord…";
+    const hidden = recentPosts.some(post => post.hidden);
+    setText("[data-post-status]", "#raid_post_out · " + message +
+      (hidden ? " · Message text unavailable for some posts. Check Message Content Intent." : ""));
+  };
+
+  const renderPosts = () => {
+    renderSyncStatus();
+    const list = weekPanel?.querySelector<HTMLElement>("[data-post-list]");
+    if (!list) return;
+    list.replaceChildren();
+    setText("[data-post-count]", "Recent Discord posts (" + recentPosts.length + ")");
+    for (const post of synced.matched) {
+      const row = document.createElement("article");
+      const link = document.createElement("a");
+      link.href = post.url;
+      link.target = "_blank";
+      link.rel = "noreferrer";
+      link.textContent = post.names[0] + " · " + dayLabel(pacificToday(new Date(post.timestamp))) + " ↗";
+      const text = document.createElement("span");
+      const dates = post.dates.map(date => dayLabel(date) + (plan.ignoredPosts.includes(post.id + ":" + date) ? " (cleared)" : ""));
+      text.textContent = (post.slug ? playerName(post.slug) : "No roster match") + " · " +
+        (dates.length ? dates.join(", ") : "Check dates in Discord");
+      row.append(link, text);
+      const actions = document.createElement("div");
+      actions.className = "raid-week-actions";
+      if (post.slug) {
+        const cleared = plan.ignoredPosts.some(key => key.startsWith(post.id + ":"));
+        const restore = post.dismissed || cleared;
+        actions.append(createButton(restore ? "Restore post" : "Ignore post", "filter-button is-subtle", () => {
+          if (saving) return;
+          plan.ignoredPosts = plan.ignoredPosts.filter(key => key.split(":")[0] !== post.id);
+          if (!restore) plan.ignoredPosts.push(post.id);
+          markDirty();
+          render();
+        }));
+      }
+      row.append(actions);
+      list.append(row);
+    }
+  };
+
+  const clearDates = (slug: string, start: string, end: string) => {
+    if (saving) return;
+    plan.postOuts = plan.postOuts.filter(row => row.characterSlug !== slug || row.date < start || row.date > end);
+    const ignored = new Set(plan.ignoredPosts);
+    for (const post of synced.matched) {
+      if (post.slug !== slug || post.dismissed) continue;
+      for (const date of post.dates) {
+        if (date >= start && date <= end) ignored.add(post.id + ":" + date);
+      }
+    }
+    plan.ignoredPosts = [...ignored];
+    markDirty();
+    render();
+  };
+
+  const selectNight = (team: RaidTeam, date: string) => {
+    selectedNights.set(team.id, date);
+    if (activeTeamId !== team.id) selectedAssignmentSlug = "";
+    activeTeamId = team.id;
+    render();
+  };
+
+  const clearOutButton = (entry: PostOut, label: string) => {
+    const button = createButton(label + " ×", "raid-week-clear", () => {
+      clearDates(entry.characterSlug, entry.date, entry.date);
+    });
+    button.title = "Clear post-out for " + playerName(entry.characterSlug) + " on " + dayLabel(entry.date);
+    button.setAttribute("aria-label", button.title);
+    return button;
+  };
+
+  const renderNight = (team: RaidTeam, date: string) => {
+    const { out, available, tanks, healers, dps } = nightCoverage(team.assignments, synced.entries, date);
+    const card = document.createElement("article");
+    const selected = date === nightFor(team);
+    card.className = "raid-night" + (selected ? " is-selected" : "");
+    const view = createButton("", "raid-night-view", () => selectNight(team, date));
+    view.setAttribute("aria-pressed", String(selected));
+    const heading = document.createElement("strong");
+    heading.textContent = dayLabel(date);
+    const count = document.createElement("span");
+    count.textContent = available.length + "/20 available";
+    view.append(heading, count);
+    const metrics = document.createElement("div");
+    metrics.className = "raid-frame-readiness-bar";
+    metrics.append(createRoleMetric("tanks", tanks, 2), createRoleMetric("heals", healers, 4), createRoleMetric("DPS", dps, 14));
+    const names = document.createElement("div");
+    names.className = "raid-week-outs";
+    names.textContent = out.length ? "Out" : "No post-outs";
+    for (const player of out) {
+      const slug = player.characterSlug;
+      names.append(clearOutButton({ characterSlug: slug, date }, playerName(slug) + " · " + player.assignedRole));
+    }
+    const picker = document.createElement("select");
+    picker.setAttribute("aria-label", "Mark out for " + team.name + " on " + dayLabel(date));
+    picker.add(new Option(available.length ? "+ Mark out…" : "No available players", ""));
+    picker.disabled = !available.length;
+    available.sort((a, b) => playerName(a.characterSlug).localeCompare(playerName(b.characterSlug)));
+    for (const player of available) {
+      picker.add(new Option(playerName(player.characterSlug) + " · " + player.assignedRole, player.characterSlug));
+    }
+    picker.addEventListener("change", () => {
+      if (!picker.value || saving) { picker.value = ""; return; }
+      plan.postOuts.push({ characterSlug: picker.value, date });
+      markDirty();
+      selectNight(team, date);
+    });
+    if (tanks < 2 || healers < 4) {
+      const gaps = document.createElement("div");
+      gaps.className = "raid-night-gaps";
+      for (const role of ["Tank", "Healer"] as const) {
+        const missing = role === "Tank" ? 2 - tanks : 4 - healers;
+        if (missing < 1) continue;
+        const backups = available.filter(player => player.assignedRole !== role &&
+          (role === "Tank" ? player.offspecTank : player.offspecHealer));
+        const line = document.createElement("div");
+        line.textContent = "Need " + missing + " " + role.toLowerCase() + (missing === 1 ? "" : "s") +
+          (backups.length ? " · Off-spec options include " + backups.map(player => playerName(player.characterSlug)).join(", ") : " · No off-spec backup");
+        gaps.append(line);
+      }
+      names.append(gaps);
+    }
+    card.append(view, metrics, names, picker);
+    return card;
+  };
+
+  const renderWeek = () => {
+    if (!weekPanel) return;
+    weekPanel.hidden = false;
+    renderPosts();
+    const end = shiftDay(reset, 6);
+    setText("[data-week-range]", dayLabel(reset) + " – " + dayLabel(end) + ", " + end.slice(0, 4));
+    const teams = weekPanel.querySelector<HTMLElement>("[data-week-teams]")!;
+    teams.replaceChildren();
+    const playerPicker = rangeForm?.querySelector<HTMLSelectElement>("select");
+    if (playerPicker) {
+      const current = playerPicker.value;
+      playerPicker.replaceChildren(new Option("Choose a raider", ""));
+      const players = plan.teams.flatMap(team => team.assignments);
+      players.sort((a, b) => playerName(a.characterSlug).localeCompare(playerName(b.characterSlug)));
+      for (const { characterSlug } of players) playerPicker.add(new Option(playerName(characterSlug), characterSlug));
+      playerPicker.value = current;
+    }
+    for (const team of plan.teams) {
+      const section = document.createElement("section");
+      const title = document.createElement("h3");
+      title.textContent = team.name + " · " + raidSchedules[team.id].label;
+      const nights = document.createElement("div");
+      nights.className = "raid-nights";
+      const dates = raidDates(team.id, reset);
+      const preview = document.createElement("select");
+      preview.setAttribute("aria-label", "Check another date for " + team.name);
+      preview.add(new Option("Check another night…", ""));
+      for (let i = 0; i < 7; i++) {
+        const date = shiftDay(reset, i);
+        if (dates.includes(date)) continue;
+        const { out } = nightCoverage(team.assignments, synced.entries, date);
+        preview.add(new Option(dayLabel(date) + (out.length ? " · " + out.length + " out" : ""), date));
+      }
+      if (!dates.includes(nightFor(team))) {
+        preview.value = nightFor(team);
+        dates.push(nightFor(team));
+      }
+      preview.addEventListener("change", () => selectNight(team, preview.value || dates[0]));
+      nights.append(...dates.map(date => renderNight(team, date)));
+      const header = document.createElement("header");
+      header.append(title, preview);
+      section.append(header, nights);
+      teams.append(section);
+    }
+    // Keep a dated absence editable even after moving or unassigning its character.
+    const other = weekPanel.querySelector<HTMLElement>("[data-off-night]")!;
+    other.textContent = "Outside regular team nights";
+    other.hidden = true;
+    const extra = synced.entries.filter(entry => {
+      if (entry.date < reset || entry.date > end) return false;
+      const team = getTeamForSlug(entry.characterSlug);
+      return !team || !raidDates(team.id, reset).includes(entry.date);
+    });
+    for (const { characterSlug, start, end } of groupPostOuts(extra)) {
+      other.hidden = false;
+      const label = playerName(characterSlug) + " · " + dayLabel(start) + (end === start ? "" : " – " + dayLabel(end));
+      const clear = createButton(label + " ×", "raid-week-clear", () => {
+        clearDates(characterSlug, start, end);
+      });
+      clear.title = "Clear " + label;
+      other.append(clear);
+    }
+  };
+
+  weekPanel?.querySelectorAll<HTMLButtonElement>("[data-week-step]").forEach(button => {
+    button.addEventListener("click", () => {
+      const step = Number(button.dataset.weekStep);
+      reset = step ? shiftDay(reset, step * 7) : raidReset(pacificToday());
+      selectedNights.clear();
+      render();
+    });
+  });
+
+  const renderSlot = (team: RaidTeam, group: RaidGroup, assignment?: RaidAssignment, out = false) => {
     if (!assignment) {
       const empty = document.createElement("button");
       empty.type = "button";
@@ -982,7 +1015,19 @@ import Layout from "../../layouts/Layout.astro";
     identity.className = "raid-frame-slot-identity";
     identity.append(name);
     const confirmation = discordConfirmations.get(assignment.characterSlug);
-    if (confirmation) {
+    const pending = synced.pending.has(assignment.characterSlug) && reset === raidReset(pacificToday());
+    const datesOut = raidDates(team.id, reset).filter(date => synced.entries.some(entry =>
+      entry.date === date && entry.characterSlug === assignment.characterSlug));
+    if (out || pending || datesOut.length) {
+      const flag = document.createElement("span");
+      flag.className = "raid-post-flag";
+      flag.textContent = "!";
+      flag.title = out ? "Posted out · " + dayLabel(nightFor(team)) : datesOut.length
+        ? "Posted out · " + datesOut.map(dayLabel).join(", ") : "Recent Discord post · check dates";
+      flag.setAttribute("role", "img");
+      flag.setAttribute("aria-label", flag.title);
+      identity.append(flag);
+    } else if (confirmation && confirmation.teamId === team.id) {
       const confirmationBadge = document.createElement("span");
       confirmationBadge.className = `raid-discord-confirmation ${discordStale ? "is-stale" : "is-confirmed"}`;
       confirmationBadge.textContent = "✓";
@@ -1004,6 +1049,11 @@ import Layout from "../../layouts/Layout.astro";
     }
     level.className = "raid-frame-slot-level";
     level.textContent = member?.level == null ? "—" : String(member.level);
+    if (out) {
+      row.classList.add("is-out");
+      level.textContent = "OUT";
+      level.title = "Posted out for " + dayLabel(nightFor(team));
+    }
     role.className = `raid-frame-slot-role is-${assignment.assignedRole.toLocaleLowerCase().replaceAll(" ", "-")}`;
     role.textContent = roleAbbreviations[assignment.assignedRole];
     role.title = assignment.assignedRole;
@@ -1066,7 +1116,7 @@ import Layout from "../../layouts/Layout.astro";
     header.className = "raid-frame-board-header";
     titleWrap.className = "raid-frame-board-title";
     eyebrow.className = "eyebrow";
-    eyebrow.textContent = team.id === "team-a" ? "Team A" : "Team B";
+    eyebrow.textContent = raidSchedules[team.id].label + " · " + dayLabel(nightFor(team));
     title.className = "raid-frame-team-name";
     title.value = team.name;
     title.maxLength = 60;
@@ -1096,75 +1146,42 @@ import Layout from "../../layouts/Layout.astro";
     actions.append(arrange, lock);
     header.append(titleWrap, actions);
 
-    const tanks = team.assignments.filter((assignment) => assignment.assignedRole === "Tank").length;
-    const healers = team.assignments.filter((assignment) => assignment.assignedRole === "Healer").length;
-    const dps = team.assignments.length - tanks - healers;
-    const splitA = team.assignments.filter((assignment) => assignment.raidGroup <= 2);
-    const splitB = team.assignments.filter((assignment) => assignment.raidGroup >= 3);
+    const { tanks, healers, dps, available, out } = coverageFor(team);
     readiness.className = "raid-frame-readiness-bar";
     readiness.append(
-      createRoleMetric("players", team.assignments.length, 20),
+      createRoleMetric("available", available.length, 20),
       createRoleMetric("tanks", tanks, 2),
       createRoleMetric("healers", healers, 4),
       createRoleMetric("DPS", dps, 14),
-      createRoleMetric("10A tanks", splitA.filter(isTankReady).length, 2),
-      createRoleMetric("10B tanks", splitB.filter(isTankReady).length, 2),
     );
 
-    groups.className = "raid-frame-ten-man-grid";
-    const tenManColumns = [
-      { id: "A", groups: [1, 2] as RaidGroup[] },
-      { id: "B", groups: [3, 4] as RaidGroup[] },
-    ] as const;
-    for (const tenMan of tenManColumns) {
-      const splitAssignments = team.assignments.filter((assignment) => tenMan.groups.includes(assignment.raidGroup));
-      const splitColumn = document.createElement("section");
-      const splitHeader = document.createElement("header");
-      const splitTitleWrap = document.createElement("div");
-      const splitKicker = document.createElement("span");
-      const splitTitle = document.createElement("strong");
-      const splitMeta = document.createElement("span");
-      const groupStack = document.createElement("div");
-      splitColumn.className = `raid-frame-ten-man is-split-${tenMan.id.toLowerCase()}`;
-      splitHeader.className = "raid-frame-ten-man-header";
-      splitTitleWrap.className = "raid-frame-ten-man-title";
-      splitKicker.textContent = `Groups ${tenMan.groups.join("–")}`;
-      splitTitle.textContent = `10-Man ${tenMan.id}`;
-      splitTitle.id = `${team.id}-ten-man-${tenMan.id.toLowerCase()}`;
-      splitMeta.textContent = `${splitAssignments.length}/10 · ${splitAssignments.filter((assignment) => assignment.assignedRole === "Tank").length} MT · ${splitAssignments.filter((assignment) => assignment.assignedRole !== "Tank" && assignment.offspecTank).length} OT · ${splitAssignments.filter((assignment) => assignment.assignedRole === "Healer").length} H`;
-      splitColumn.setAttribute("aria-labelledby", splitTitle.id);
-      splitTitleWrap.append(splitKicker, splitTitle);
-      splitHeader.append(splitTitleWrap, splitMeta);
-      groupStack.className = "raid-frame-ten-man-groups";
-
-      for (const group of tenMan.groups) {
-        const groupAssignments = team.assignments.filter((assignment) => assignment.raidGroup === group);
-        const assignmentsBySlug = new Map(groupAssignments.map((assignment) => [assignment.characterSlug, assignment]));
-        const assignments = orderRaidGroupSlots(groupAssignments.map((assignment) => ({
-          id: assignment.characterSlug,
-          assignedRole: assignment.assignedRole,
-          tankReady: isTankReady(assignment),
-          healerReady: isHealerReady(assignment),
-        }))).flatMap((candidate) => assignmentsBySlug.get(candidate.id) ?? []);
-        const groupCard = document.createElement("section");
-        const groupHeader = document.createElement("header");
-        const groupTitle = document.createElement("strong");
-        const groupMeta = document.createElement("span");
-        const slots = document.createElement("div");
-        groupCard.className = `raid-frame-group is-split-${tenMan.id.toLowerCase()}`;
-        groupHeader.className = "raid-frame-group-header";
-        groupTitle.textContent = `Group ${group}`;
-        groupMeta.textContent = `${assignments.length}/5 · ${assignments.filter(isTankReady).length}T · ${assignments.filter(isHealerReady).length}H`;
-        slots.className = "raid-frame-group-slots";
-        groupHeader.append(groupTitle, groupMeta);
-        for (let slot = 0; slot < 5; slot += 1) slots.append(renderSlot(team, group, assignments[slot]));
-        groupCard.addEventListener("dragover", (event) => { if (!team.locked && draggedSlug && assignments.length < 5) event.preventDefault(); });
-        groupCard.addEventListener("drop", (event) => { event.preventDefault(); if (draggedSlug) moveToGroup(draggedSlug, team.id, group); });
-        groupCard.append(groupHeader, slots);
-        groupStack.append(groupCard);
-      }
-      splitColumn.append(splitHeader, groupStack);
-      groups.append(splitColumn);
+    groups.className = "raid-frame-group-grid";
+    for (const group of groupNumbers) {
+      const groupAssignments = team.assignments.filter((assignment) => assignment.raidGroup === group);
+      const assignmentsBySlug = new Map(groupAssignments.map((assignment) => [assignment.characterSlug, assignment]));
+      const assignments = orderRaidGroupSlots(groupAssignments.map((assignment) => ({
+        id: assignment.characterSlug,
+        assignedRole: assignment.assignedRole,
+        tankReady: isTankReady(assignment),
+        healerReady: isHealerReady(assignment),
+      }))).flatMap((candidate) => assignmentsBySlug.get(candidate.id) ?? []);
+      const groupCard = document.createElement("section");
+      const groupHeader = document.createElement("header");
+      const groupTitle = document.createElement("strong");
+      const groupMeta = document.createElement("span");
+      const slots = document.createElement("div");
+      groupCard.className = "raid-frame-group";
+      groupHeader.className = "raid-frame-group-header";
+      groupTitle.textContent = `Group ${group}`;
+      const present = assignments.filter(assignment => !out.includes(assignment));
+      groupMeta.textContent = `${present.length}/5 · ${present.filter(isTankReady).length}T · ${present.filter(isHealerReady).length}H`;
+      slots.className = "raid-frame-group-slots";
+      groupHeader.append(groupTitle, groupMeta);
+      for (let slot = 0; slot < 5; slot += 1) slots.append(renderSlot(team, group, assignments[slot], out.includes(assignments[slot])));
+      groupCard.addEventListener("dragover", (event) => { if (!team.locked && draggedSlug && assignments.length < 5) event.preventDefault(); });
+      groupCard.addEventListener("drop", (event) => { event.preventDefault(); if (draggedSlug) moveToGroup(draggedSlug, team.id, group); });
+      groupCard.append(groupHeader, slots);
+      groups.append(groupCard);
     }
     boardCard.append(header, readiness, groups);
     return boardCard;
@@ -1197,13 +1214,6 @@ import Layout from "../../layouts/Layout.astro";
       inspector.append(note);
       return;
     }
-    if (member.surveyGuest && getGuestGuildSlug(member.surveyGuest)) {
-      const note = document.createElement("p");
-      note.className = "info-note";
-      note.textContent = "The matching guild character already has a raid slot. Remove a slot to resolve the duplicate.";
-      inspector.append(note);
-    }
-
     const controls = document.createElement("div");
     controls.className = "raid-member-inspector-controls";
     const addSelect = (labelText: string, values: readonly string[], current: string, onChange: (value: string) => void) => {
@@ -1235,7 +1245,6 @@ import Layout from "../../layouts/Layout.astro";
       const group = Number(value) as RaidGroup;
       if (team.assignments.filter((entry) => entry.raidGroup === group && entry.characterSlug !== assignment.characterSlug).length < 5) {
         assignment.raidGroup = group;
-        assignment.subgroup = getSubgroup(group);
       }
     });
     const capabilities = document.createElement("div");
@@ -1267,6 +1276,32 @@ import Layout from "../../layouts/Layout.astro";
       profile.textContent = "Open profile";
       links.append(profile);
     }
+    const target = plan.teams.find(candidate => candidate.id !== team.id);
+    if (target) {
+      const openGroup = firstOpenGroup(target);
+      const destination = raidSchedules[target.id].label;
+      const locked = team.locked || target.locked;
+      if (openGroup) {
+        const move = createButton("Move to " + destination, "filter-button is-subtle", () => {
+          moveToGroup(member.slug, target.id, openGroup);
+        });
+        move.disabled = locked;
+        links.append(move);
+      } else {
+        const swap = document.createElement("select");
+        swap.setAttribute("aria-label", "Swap " + member.name + " with a player from " + destination);
+        swap.add(new Option(destination + " full · Swap with…", ""));
+        for (const other of target.assignments) {
+          swap.add(new Option(playerName(other.characterSlug) + " · " + other.assignedRole, other.characterSlug));
+        }
+        swap.disabled = locked;
+        swap.addEventListener("change", () => {
+          if (swap.value) swapAssignments(member.slug, swap.value);
+        });
+        links.append(swap);
+      }
+      if (locked) links.append("Unlock both raids to change teams.");
+    }
     const remove = createButton("Remove from raid", "filter-button is-danger", () => removeAssignment(member.slug));
     remove.disabled = team.locked;
     links.append(remove);
@@ -1278,37 +1313,21 @@ import Layout from "../../layouts/Layout.astro";
     buffPanel.replaceChildren();
     const team = getActiveTeam();
     if (!team) return;
-    const view = coverageViews.get(team.id) ?? "20";
-    const groups = groupNumbers.filter((group) => view === "20" || getSubgroup(group) === view);
-    const players = team.assignments.flatMap((assignment) => {
+    const players = coverageFor(team).available.flatMap((assignment) => {
       const member = getMember(assignment.characterSlug);
-      if (assignment.surveyGuest && getGuestGuildSlug(assignment.surveyGuest)) return [];
       return member ? [{ name: member.name, className: member.className, spec: assignment.assignedSpec, group: assignment.raidGroup }] : [];
     });
-    const coverage = getForeverRaidBuffCoverage(players, groups);
+    const coverage = getForeverRaidBuffCoverage(players, groupNumbers);
     const heading = document.createElement("div");
     const titleWrap = document.createElement("div");
     const eyebrow = document.createElement("span");
     const title = document.createElement("h2");
-    const nav = document.createElement("div");
     heading.className = "raid-frame-buff-heading";
     eyebrow.className = "eyebrow";
-    eyebrow.textContent = "WoW Forever";
+    eyebrow.textContent = team.name + " · " + dayLabel(nightFor(team));
     title.textContent = "Raid buffs";
     titleWrap.append(eyebrow, title);
-    nav.className = "raid-coverage-nav";
-    nav.setAttribute("role", "group");
-    nav.setAttribute("aria-label", "Raid buff coverage view");
-    for (const candidate of ["20", "A", "B"] as CoverageView[]) {
-      const label = candidate === "20" ? "20-player" : `10-${candidate}`;
-      const button = createButton(label, `raid-coverage-tab ${view === candidate ? "is-active" : ""}`, () => {
-        coverageViews.set(team.id, candidate);
-        renderBuffs();
-      });
-      button.setAttribute("aria-pressed", String(view === candidate));
-      nav.append(button);
-    }
-    heading.append(titleWrap, nav);
+    heading.append(titleWrap);
     buffPanel.append(heading);
     const sections = [["raid", "Raid-wide"], ["party", "Party-only"], ["debuff", "Boss debuffs"], ["utility", "Encounter utility"]] as const;
     for (const [scope, label] of sections) {
@@ -1343,19 +1362,21 @@ import Layout from "../../layouts/Layout.astro";
 
   const render = () => {
     if (!loaded) return;
+    synced = resolvePostOuts(plan.teams.flatMap(team => team.assignments.map(({ characterSlug }) =>
+      ({ characterSlug, characterName: playerName(characterSlug) }))), recentPosts, plan.postOuts, plan.ignoredPosts);
+    renderWeek();
     renderTeamSwitcher();
     renderPool();
     renderBoard();
     renderInspector();
     renderBuffs();
-    renderUnmatchedSurvey();
     const assignments = plan.teams.flatMap((team) => team.assignments);
     const assigned = new Set(assignments.map((assignment) => assignment.characterSlug));
-    const eligible = eligibility ? [...eligibility.eligibleRolesBySlug.keys(), ...eligibleGuests.keys()] : null;
-    setText("[data-raid-opt-in-count]", eligible?.length ?? "—");
+    const eligible = roster.filter(member => member.level === levelCap);
+    setText("[data-level-cap-count]", eligible.length);
     setText("[data-assigned-count]", assignments.length);
-    setText("[data-unassigned-count]", eligible ? eligible.filter((slug) => !assigned.has(slug)).length : "—");
-    setText("[data-tank-ready-count]", assignments.filter(isTankReady).length);
+    setText("[data-unassigned-count]", eligible.filter(member => !assigned.has(member.slug)).length);
+    setText("[data-tank-ready-count]", plan.teams.flatMap(team => coverageFor(team).available).filter(isTankReady).length);
     updateStatus();
     renderDiscordPanel();
   };
@@ -1389,7 +1410,8 @@ import Layout from "../../layouts/Layout.astro";
       discordMessage = error instanceof Error ? error.message : "Unable to read Discord confirmations.";
     } finally {
       discordLoading = false;
-      render();
+      renderDiscordPanel();
+      if (loaded) renderBoard();
     }
   };
 
@@ -1446,28 +1468,23 @@ import Layout from "../../layouts/Layout.astro";
     if (!loading || !workspace || loadInFlight) return;
     loadInFlight = true;
     loading.hidden = false;
-    loading.textContent = "Loading the guild roster, raid survey, and saved plan…";
+    loading.textContent = "Loading the guild roster and saved plan…";
     workspace.hidden = true;
+    resetPosts();
+    if (weekPanel) weekPanel.hidden = true;
     loaded = false;
     dirty = false;
-    surveyLinksDirty = false;
     statusMessage = "";
-    setText("[data-survey-link-status]", "");
     updateStatus();
     try {
-      const [plannerResult, rosterResult, surveyResult] = await Promise.all([
+      const [plannerResult, rosterResult] = await Promise.all([
         fetchJson<PlannerResponse>("/api/officer-raid-planner"),
         fetchJson<RosterResponse>("/api/forever-roster"),
-        fetchJson<RaidInterestResult>("/api/raid-survey-respondents?view=raid-interest", { cache: "no-store" }).catch(() => null),
       ]);
-      plan = { ...plannerResult.plan, surveyLinks: plannerResult.plan.surveyLinks ?? {} };
+      plan = { ...plannerResult.plan, ignoredPosts: plannerResult.plan.ignoredPosts ?? [], postOuts: plannerResult.plan.postOuts ?? [] };
       version = plannerResult.version;
       updatedAt = plannerResult.updatedAt;
       roster = rosterResult.members.sort((left, right) => left.name.localeCompare(right.name));
-      surveyResponses = surveyResult && Array.isArray(surveyResult.responses) ? surveyResult.responses : null;
-      refreshSurveyMatches();
-      surveySource = surveyResult?.source === "live" ? "live" : "synced";
-      normalizeGroups();
       const metadataUpdates = reconcileAssignmentMetadata();
       if (metadataUpdates) {
         dirty = true;
@@ -1477,6 +1494,7 @@ import Layout from "../../layouts/Layout.astro";
       loading.hidden = true;
       workspace.hidden = false;
       render();
+      void syncPosts();
       void loadDiscordStatus();
     } catch (error) {
       loading.textContent = error instanceof Error ? error.message : "Unable to load the raid planner.";
@@ -1492,29 +1510,24 @@ import Layout from "../../layouts/Layout.astro";
     saving = true;
     statusMessage = "";
     updateStatus();
-    renderUnmatchedSurvey();
     try {
       const result = await fetchJson<PlannerResponse>("/api/officer-raid-planner", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ version, plan }),
       });
-      plan = { ...result.plan, surveyLinks: result.plan.surveyLinks ?? {} };
+      plan = result.plan;
       version = result.version;
       updatedAt = result.updatedAt;
       dirty = false;
-      if (surveyLinksDirty) setText("[data-survey-link-status]", "Survey character links saved.");
-      surveyLinksDirty = false;
-      refreshSurveyMatches();
+      setText("[data-range-status]", "");
       render();
       void loadDiscordStatus();
     } catch (error) {
       statusMessage = error instanceof Error ? error.message : "Unable to save the raid plan.";
-      if (surveyLinksDirty) setText("[data-survey-link-status]", statusMessage);
     } finally {
       saving = false;
       updateStatus();
-      renderUnmatchedSurvey();
     }
   };
 
@@ -1527,7 +1540,6 @@ import Layout from "../../layouts/Layout.astro";
   search?.addEventListener("input", updatePoolFilter);
   roleFilter?.addEventListener("change", updatePoolFilter);
   saveButton?.addEventListener("click", savePlan);
-  saveSurveyButton?.addEventListener("click", savePlan);
   reloadButton?.addEventListener("click", loadPlanner);
   refreshDiscordButton?.addEventListener("click", loadDiscordStatus);
   testDiscordButton?.addEventListener("click", () => publishDiscordRoster("test"));
@@ -1545,19 +1557,25 @@ import Layout from "../../layouts/Layout.astro";
   window.addEventListener("beforeunload", (event) => { if (dirty) event.preventDefault(); });
   window.addEventListener("might:officer-unlocked", loadPlanner);
   window.addEventListener("might:officer-locked", () => {
+    resetPosts();
     loaded = false;
     dirty = false;
     discordConfirmations.clear();
     discordPublication = null;
     if (workspace) workspace.hidden = true;
+    if (weekPanel) weekPanel.hidden = true;
     if (discordPanel) discordPanel.hidden = true;
   });
   document.addEventListener("visibilitychange", () => {
-    if (loaded && !document.hidden) void loadDiscordStatus();
+    if (loaded && !document.hidden) {
+      void syncPosts();
+      void loadDiscordStatus();
+    }
   });
   window.setInterval(() => {
     if (loaded && !document.hidden) void loadDiscordStatus();
   }, 10_000);
+  window.setInterval(syncPosts, 60_000);
   const officerContent = document.querySelector<HTMLElement>("[data-officer-gated-content]");
   if (officerContent && !officerContent.hidden) void loadPlanner();
 </script>

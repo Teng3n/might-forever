@@ -1,3 +1,5 @@
+import { matchDiscordRaidAssignment, normalizeDiscordRaidName, type DiscordRaidNameAssignment } from "../../src/lib/discordRaidNames";
+export { matchDiscordRaidAssignment, normalizeDiscordRaidName } from "../../src/lib/discordRaidNames";
 import { orderRaidGroupSlots } from "../../src/lib/raidGroupOrder";
 
 export type DiscordRaidTeamId = "team-a" | "team-b";
@@ -7,7 +9,6 @@ export interface DiscordRaidRoleEmojis {
   tank: string;
   healer: string;
   damage: string;
-  spacer: string;
 }
 
 export interface DiscordRaidAssignmentSnapshot {
@@ -50,13 +51,11 @@ const roleEmoji = (role: DiscordRaidRole, roleEmojis: DiscordRaidRoleEmojis) => 
 const groupValue = (
   assignments: DiscordRaidAssignmentSnapshot[],
   roleEmojis: DiscordRaidRoleEmojis,
-  indented = false,
 ) => assignments.length
   ? assignments.map((assignment) => {
-      const padding = indented ? `${roleEmojis.spacer} ` : "";
-      return `${padding}${roleEmoji(assignment.assignedRole, roleEmojis)} ${assignment.characterName}${assignment.offspecTank ? ` (${roleEmojis.tank})` : ""}`;
+      return `${roleEmoji(assignment.assignedRole, roleEmojis)} ${assignment.characterName}${assignment.offspecTank ? ` (${roleEmojis.tank})` : ""}`;
     }).join("\n")
-  : `${indented ? `${roleEmojis.spacer} ` : ""}*Open slot*`;
+  : "*Open slot*";
 
 export const buildDiscordRaidTeamPost = (
   teamId: DiscordRaidTeamId,
@@ -70,7 +69,6 @@ export const buildDiscordRaidTeamPost = (
     tank: compactDiscordEmoji(roleEmojis.tank, "rt"),
     healer: compactDiscordEmoji(roleEmojis.healer, "rh"),
     damage: compactDiscordEmoji(roleEmojis.damage, "rd"),
-    spacer: compactDiscordEmoji(roleEmojis.spacer, "rs"),
   };
 
   const groupRosters = raidGroups.map((raidGroup) => {
@@ -84,27 +82,14 @@ export const buildDiscordRaidTeamPost = (
       healerReady: assignment.assignedRole === "Healer" || assignment.offspecHealer,
     }))).flatMap((candidate) => groupAssignmentsBySlug.get(candidate.id) ?? []);
 
-    return groupValue(groupAssignments, messageRoleEmojis, raidGroup === 2 || raidGroup === 4);
+    return groupValue(groupAssignments, messageRoleEmojis);
   });
 
-  const firstRowLineCount = Math.max(groupRosters[0].split("\n").length, groupRosters[1].split("\n").length);
-  const padRoster = (value: string, lineCount: number, placeholder: string) => {
-    const lines = value.split("\n");
-    return [...lines, ...Array(Math.max(0, lineCount - lines.length)).fill(placeholder)].join("\n");
-  };
-
-  const teamFields = [
-    {
-      name: "10-Man A",
-      value: `${padRoster(groupRosters[0], firstRowLineCount, "\u200b")}\n\u200b\n**10-Man B**\n${groupRosters[2]}`,
-      inline: true,
-    },
-    {
-      name: `${messageRoleEmojis.spacer} \u200b`,
-      value: `${padRoster(groupRosters[1], firstRowLineCount, `${messageRoleEmojis.spacer} \u200b`)}\n${messageRoleEmojis.spacer} \u200b\n${messageRoleEmojis.spacer} \u200b\n${groupRosters[3]}`,
-      inline: true,
-    },
-  ];
+  const teamFields = groupRosters.map((value, index) => ({
+    name: "Group " + (index + 1),
+    value,
+    inline: false,
+  }));
 
   return {
     content: "",
@@ -118,90 +103,6 @@ export const buildDiscordRaidTeamPost = (
       },
     ],
   };
-};
-
-export const normalizeDiscordRaidName = (value: string) => value
-  .normalize("NFKD")
-  .replace(/[\u0300-\u036f]/g, "")
-  .toLocaleLowerCase()
-  .replace(/[^a-z0-9]/g, "");
-
-type DiscordRaidNameAssignment = Pick<DiscordRaidAssignmentSnapshot, "characterSlug" | "characterName">;
-
-const discordNameVariants = (value: string) => {
-  const variants: string[] = [value];
-  const withoutBracketedText = value.replace(/\s*[([{][^\])}]*[\])}]\s*/g, " ").trim();
-  if (withoutBracketedText && withoutBracketedText !== value) variants.push(withoutBracketedText);
-  const withoutAliasFillers = value.replace(/\b(?:the|aka|alt)\b/gi, " ").replace(/\s+/g, " ").trim();
-  if (withoutAliasFillers && withoutAliasFillers !== value) variants.push(withoutAliasFillers);
-
-  for (const segment of value.split(/\s+(?:[|/•·—–-])\s+/g)) {
-    if (segment.trim()) variants.push(segment.trim());
-  }
-  for (const match of value.matchAll(/[([{]([^\])}]+)[\])}]/g)) {
-    if (match[1]?.trim()) variants.push(match[1].trim());
-  }
-
-  return [...new Set(variants.map(normalizeDiscordRaidName).filter(Boolean))];
-};
-
-/**
- * Match a Discord nickname/display name to one published character. Exact variants
- * win first; a unique longest contained character name is the fallback for names
- * such as "Go Outside (Nick)" or "GoOutsideNick".
- */
-export const matchDiscordRaidAssignment = <T extends DiscordRaidNameAssignment>(
-  assignments: readonly T[],
-  discordNames: readonly string[],
-) => {
-  const exactAliases = new Map<string, T[]>();
-  const addAlias = (value: string, assignment: T) => {
-    const alias = normalizeDiscordRaidName(value);
-    if (!alias) return;
-    const matches = exactAliases.get(alias) ?? [];
-    if (!matches.some((candidate) => candidate.characterSlug === assignment.characterSlug)) {
-      exactAliases.set(alias, [...matches, assignment]);
-    }
-  };
-
-  for (const assignment of assignments) {
-    addAlias(assignment.characterName, assignment);
-    addAlias(assignment.characterName.split(/\s+/)[0] ?? "", assignment);
-    for (const token of assignment.characterName.split(/\s+/).filter((value) => normalizeDiscordRaidName(value).length >= 5)) {
-      addAlias(token, assignment);
-    }
-    addAlias(assignment.characterSlug, assignment);
-    addAlias(assignment.characterSlug.split("-")[0] ?? "", assignment);
-  }
-
-  const variants = discordNames.flatMap(discordNameVariants);
-  for (const variant of variants) {
-    const matches = exactAliases.get(variant) ?? [];
-    if (matches.length === 1) return matches[0];
-  }
-
-  const partialMatches = new Map<string, { assignment: T; score: number }>();
-  for (const assignment of assignments) {
-    const aliases = [
-      normalizeDiscordRaidName(assignment.characterName),
-      normalizeDiscordRaidName(assignment.characterSlug),
-      ...assignment.characterName.split(/\s+/).map(normalizeDiscordRaidName),
-      ...assignment.characterSlug.split("-").map(normalizeDiscordRaidName),
-    ].filter((alias) => alias.length >= 4);
-    for (const variant of variants) {
-      for (const alias of aliases) {
-        if (!variant.includes(alias)) continue;
-        const previous = partialMatches.get(assignment.characterSlug);
-        if (!previous || alias.length > previous.score) {
-          partialMatches.set(assignment.characterSlug, { assignment, score: alias.length });
-        }
-      }
-    }
-  }
-
-  const ranked = [...partialMatches.values()].sort((left, right) => right.score - left.score);
-  if (ranked.length === 0 || (ranked[1] && ranked[1].score === ranked[0].score)) return null;
-  return ranked[0].assignment;
 };
 
 export const classifyDiscordRaidReaction = <T extends DiscordRaidNameAssignment & { teamId: DiscordRaidTeamId }>(

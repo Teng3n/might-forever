@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { getForeverRaidBuffCoverage, getForeverRaidBuffStates } from "../src/lib/foreverRaidBuffs";
 import { optimizeRaidGroups, orderRaidGroupSlots, type RaidOptimizerCandidate } from "../src/lib/raidGroupOptimizer";
 
 const candidate = (
@@ -45,54 +44,20 @@ const roster: RaidOptimizerCandidate[] = [
 
 const result = optimizeRaidGroups(roster);
 const membersIn = (groups: readonly number[]) => roster.filter((player) => groups.includes(result.groups.get(player.id) ?? 0));
-const countClass = (players: readonly RaidOptimizerCandidate[], className: string, role?: RaidOptimizerCandidate["assignedRole"]) =>
-  players.filter((player) => player.className === className && (!role || player.assignedRole === role)).length;
-
-for (const group of [1, 2, 3, 4] as const) {
-  assert.equal(membersIn([group]).length, 5, `Group ${group} should contain five players`);
+assert.equal(result.groups.size, roster.length);
+for (const group of [1, 2, 3, 4]) {
+  const party = membersIn([group]);
+  assert.equal(party.length, 5);
+  assert.equal(party.filter(player => player.assignedRole === "Healer").length, 1);
 }
-
-for (const split of [[1, 2], [3, 4]] as const) {
-  const players = membersIn(split);
-  assert.equal(players.length, 10, `Split ${split.join("+")} should contain ten players`);
-  assert.equal(countClass(players, "Priest", "Healer"), 1, "Each 10-man should have one healing Priest");
-  assert.equal(countClass(players, "Druid", "Healer"), 1, "Each 10-man should have one healing Druid");
-  assert.equal(countClass(players, "Mage"), 1, "Duplicate Fire Mages should be split between 10-mans");
-  assert.equal(countClass(players, "Shaman"), 1, "Shamans should be split for raid buff coverage");
-  assert.equal(countClass(players, "Warlock"), 1, "Warlocks should be split for debuff and Healthstone coverage");
-  assert.equal(countClass(players, "Warrior"), 1, "Warriors should be split for Sunder Armor coverage");
-  assert.equal(players.filter((player) => player.className === "Druid" && player.spec === "Balance").length, 1,
-    "Duplicate Balance Druids should be split between 10-mans");
-  assert.equal(players.filter((player) => player.assignedRole === "Tank").length, 1, "Main tanks should be balanced");
-  assert.equal(players.filter((player) => player.offspecTank).length, 1, "Each 10-man should have one off-spec tank");
-  assert.equal(players.filter((player) => player.tankReady).length, 2, "Each 10-man should have a main tank and an off-spec tank");
-  assert.equal(players.filter((player) => player.assignedRole === "Healer").length, 2, "Each 10-man should have two healers");
+for (let size = 0; size <= 20; size++) {
+  const partial = optimizeRaidGroups(roster.slice(0, size));
+  const sizes = [1, 2, 3, 4].map(group => [...partial.groups.values()].filter(id => id === group).length);
+  assert.ok(Math.max(...sizes) <= 5 && Math.max(...sizes) - Math.min(...sizes) <= 1);
+  assert.equal(partial.groups.size, size);
 }
-
-assert.equal(result.groups.size, roster.length, "Every player should receive a group");
-assert.ok(membersIn([1, 2]).some((player) => player.id === "tank-paladin"), "The saved 10-man A main tank should stay in 10-man A on an otherwise equal split");
-assert.ok(membersIn([1, 2]).some((player) => player.id === "offtank-druid"), "The saved 10-man A off-tank should stay in 10-man A on an otherwise equal split");
-assert.ok(membersIn([3, 4]).some((player) => player.id === "tank-warrior"), "The saved 10-man B main tank should stay in 10-man B on an otherwise equal split");
-assert.ok(membersIn([3, 4]).some((player) => player.id === "offtank-paladin"), "The saved 10-man B off-tank should stay in 10-man B on an otherwise equal split");
-
-const arrangedPlayers = roster.map((player) => ({
-  name: player.name,
-  className: player.className,
-  spec: player.spec,
-  group: result.groups.get(player.id)!,
-}));
-assert.deepEqual(
-  getForeverRaidBuffStates(arrangedPlayers, [1, 2]).map(({ scope, state }) => ({ scope, state })),
-  getForeverRaidBuffCoverage(arrangedPlayers, [1, 2]).map(({ scope, state }) => ({ scope, state })),
-  "The optimizer's lightweight buff states should match the planner's detailed coverage states",
-);
-for (const split of [[1, 2], [3, 4]] as const) {
-  assert.equal(
-    getForeverRaidBuffCoverage(arrangedPlayers, split).find((entry) => entry.name === "Sunder Armor")?.state,
-    "covered",
-    "Each 10-man should have a Warrior available for Sunder Armor when two Warriors are planned",
-  );
-}
+assert.deepEqual(optimizeRaidGroups([...roster].reverse()), result);
+assert.throws(() => optimizeRaidGroups([...roster, candidate("extra", "Mage", "Fire")]), RangeError);
 
 const orderedSlots = orderRaidGroupSlots([
   candidate("dps", "Mage", "Fire"),

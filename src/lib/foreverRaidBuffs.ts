@@ -54,7 +54,7 @@ const rules: readonly BuffRule[] = [
   { name: "Blood Pact", scope: "party", sources: [classSource("Warlock", "Blood Pact")], note: "Party Stamina while the Warlock uses an Imp." },
   {
     name: "Sunder Armor", scope: "debuff", sources: [classSource("Warrior", "Sunder Armor")],
-    note: "Keep a Warrior in each 10-player raid when possible so both groups can maintain the armor reduction.",
+    note: "One Warrior can maintain the armor reduction for the raid.",
   },
   {
     name: "Curse of Recklessness", scope: "debuff", singleProviderLabel: "Choose one curse",

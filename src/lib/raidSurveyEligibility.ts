@@ -1,12 +1,7 @@
 import type { RaidSurveyAvailability } from "./raidAvailability";
 
-export const raidRoles = ["Tank", "Healer", "Melee DPS", "Ranged DPS"] as const;
-export type RaidRole = (typeof raidRoles)[number];
-
-export const parseRaidRole = (value: string | undefined): RaidRole | null => {
-  const key = value?.trim().toLowerCase();
-  return raidRoles.find((role) => role.toLowerCase() === key) ?? null;
-};
+import { parseRaidRole, type RaidRole } from "./raidRoles";
+export { parseRaidRole, raidRoles, type RaidRole } from "./raidRoles";
 
 export type RaidInterestResponse = {
   matchKey: string | null;
