@@ -13,6 +13,7 @@ export interface DiscordRaidRoleEmojis {
 
 export interface DiscordRaidAssignmentSnapshot {
   teamId: DiscordRaidTeamId;
+  lockout?: string;
   characterSlug: string;
   characterName: string;
   assignedRole: DiscordRaidRole;
@@ -61,6 +62,7 @@ export const buildDiscordRaidTeamPost = (
   teamId: DiscordRaidTeamId,
   assignments: DiscordRaidAssignmentSnapshot[],
   roleEmojis: DiscordRaidRoleEmojis,
+  dates?: string,
 ): DiscordRaidMessagePayload => {
   const isFirstTeam = teamId === "team-a";
   const schedule = isFirstTeam ? "Sunday & Monday" : "Wednesday & Thursday";
@@ -98,7 +100,7 @@ export const buildDiscordRaidTeamPost = (
       {
         title: "20-Man Raid",
         color: embedColor,
-        description: `**${schedule} · 8:00–11:00 PM PST**`,
+        description: `**${dates ?? schedule} · 8:00–11:00 PM ${dates ? "Pacific" : "PST"}**`,
         fields: teamFields,
       },
     ],

@@ -116,6 +116,17 @@ test("team post shows four groups in a single 20-player raid", () => {
   assert.equal(secondTeam.embeds[0]?.description, "**Wednesday & Thursday · 8:00–11:00 PM PST**");
 });
 
+test("a raider on both sides of reset matches the team that received the reaction", () => {
+  const across = [
+    { ...assignments[0], lockout: "2026-12-22" },
+    { ...assignments[0], lockout: "2026-12-29", teamId: "team-b" as const },
+  ];
+  assert.equal(classifyDiscordRaidReaction(across, "team-a", ["Tengen"]).assignment?.lockout, "2026-12-22");
+  assert.equal(classifyDiscordRaidReaction(across, "team-b", ["Tengen"]).assignment?.lockout, "2026-12-29");
+  const post = buildDiscordRaidTeamPost("team-b", [across[1]], roleEmojis, "Wed, Dec 30 & Thu, Dec 31");
+  assert.match(post.embeds[0].description ?? "", /Wed, Dec 30 & Thu, Dec 31/);
+});
+
 test("Discord-to-character matching ignores accents, spaces, and punctuation", () => {
   assert.equal(normalizeDiscordRaidName(" Andúin! "), "anduin");
   assert.equal(normalizeDiscordRaidName("Tengen-Realm"), "tengenrealm");

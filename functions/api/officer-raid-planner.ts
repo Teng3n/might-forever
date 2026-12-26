@@ -6,7 +6,8 @@ import {
   type OfficerAuthEnv,
 } from "../_shared/officer-auth";
 import type { D1Database } from "../_shared/character-history";
-import { parsePostOuts, type PostOut } from "../../src/lib/raidPostOuts";
+import { pacificToday, parsePostOuts, shiftDay } from "../../src/lib/raidPostOuts";
+import { lockoutStart, type RaidAssignment, type RaidTeam, type RaidPlan, type RaidGroup } from "../../src/lib/raidLockouts";
 import { raidRoles, type RaidRole } from "../../src/lib/raidRoles";
 
 interface RaidPlannerEnv extends OfficerAuthEnv {
@@ -16,30 +17,6 @@ interface RaidPlannerEnv extends OfficerAuthEnv {
 interface PagesContext {
   request: Request;
   env: RaidPlannerEnv;
-}
-
-type RaidGroup = 1 | 2 | 3 | 4;
-
-interface RaidAssignment {
-  characterSlug: string;
-  assignedRole: RaidRole;
-  assignedSpec: string;
-  offspecTank: boolean;
-  offspecHealer: boolean;
-  raidGroup: RaidGroup;
-}
-
-interface RaidTeam {
-  id: "team-a" | "team-b";
-  name: string;
-  locked: boolean;
-  assignments: RaidAssignment[];
-}
-
-interface RaidPlan {
-  postOuts: PostOut[];
-  teams: RaidTeam[];
-  ignoredPosts: string[];
 }
 
 interface PlanRow {
@@ -54,6 +31,7 @@ const allowedRaidGroups = new Set<RaidGroup>([1, 2, 3, 4]);
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const emptyPlan = (): RaidPlan => ({
+  lockouts: {},
   postOuts: [],
   ignoredPosts: [],
   teams: [
@@ -92,18 +70,8 @@ const parseAssignment = (value: unknown): RaidAssignment | null => {
   };
 };
 
-const parsePlan = (value: unknown): RaidPlan | null => {
-  if (!value || typeof value !== "object" || !Array.isArray((value as Record<string, unknown>).teams)) {
-    return null;
-  }
-
-  const ignoredPosts = (value as Record<string, unknown>).ignoredPosts ?? [];
-  if (!Array.isArray(ignoredPosts) || ignoredPosts.length > 5000 ||
-      ignoredPosts.some(id => typeof id !== "string" || !/^\d{17,20}(?::20\d{2}-\d{2}-\d{2})?$/.test(id))) return null;
-
-  const rawTeams = (value as { teams: unknown[] }).teams;
-
-  if (rawTeams.length !== 2) return null;
+const parseTeams = (rawTeams: unknown): RaidTeam[] | null => {
+  if (!Array.isArray(rawTeams) || rawTeams.length !== 2) return null;
 
   const teams: RaidTeam[] = [];
   const teamIds = new Set<string>();
@@ -148,8 +116,30 @@ const parsePlan = (value: unknown): RaidPlan | null => {
     teams.push({ id, name, locked: row.locked === true, assignments });
   }
 
+  return teams.sort((left, right) => left.id.localeCompare(right.id));
+};
+
+const parsePlan = (value: unknown): RaidPlan | null => {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Record<string, unknown>;
+  const ignoredPosts = row.ignoredPosts ?? [];
+  if (!Array.isArray(ignoredPosts) || ignoredPosts.length > 5000 ||
+      ignoredPosts.some(id => typeof id !== "string" || !/^\d{17,20}(?::20\d{2}-\d{2}-\d{2})?$/.test(id))) return null;
+  const teams = parseTeams(row.teams);
+  if (!teams) return null;
+  const lockouts: RaidPlan["lockouts"] = {};
+  const raw = row.lockouts === undefined ? {} : row.lockouts;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw) || Object.keys(raw).length > 64) return null;
+  for (const [start, snapshot] of Object.entries(raw)) {
+    if (!/^20\d{2}-\d{2}-\d{2}$/.test(start) || !Number.isFinite(Date.parse(start)) ||
+        shiftDay(start, 0) !== start || lockoutStart(start) !== start) return null;
+    // Each reset has its own uniqueness and group capacity constraints.
+    const weeklyTeams = parseTeams(snapshot);
+    if (!weeklyTeams) return null;
+    lockouts[start] = weeklyTeams;
+  }
   return {
-    teams: teams.sort((left, right) => left.id.localeCompare(right.id)),
+    teams, lockouts,
     postOuts: parsePostOuts((value as Record<string, unknown>).postOuts) ?? [],
     ignoredPosts: [...new Set<string>(ignoredPosts)],
   };
@@ -219,11 +209,20 @@ export const onRequest = async ({ request, env }: PagesContext) => {
   if (Object.hasOwn(planRecord, "postOuts") && !parsePostOuts(planRecord.postOuts)) {
     return jsonResponse({ ok: false, message: "Invalid post-out dates or character names." }, 400);
   }
-  if (!Object.hasOwn(planRecord, "ignoredPosts") || !Object.hasOwn(planRecord, "postOuts")) {
+  if (!Object.hasOwn(planRecord, "lockouts") || !Object.hasOwn(planRecord, "ignoredPosts") || !Object.hasOwn(planRecord, "postOuts")) {
     const existing = await readPlan(env.HISTORY_DB);
+    if (!Object.hasOwn(planRecord, "lockouts") && Object.keys(existing.plan.lockouts).length) {
+      return jsonResponse({ ok: false, message: "Reload the planner to edit weekly rosters." }, 409);
+    }
     if (!Object.hasOwn(planRecord, "ignoredPosts")) plan.ignoredPosts = existing.plan.ignoredPosts;
     if (!Object.hasOwn(planRecord, "postOuts")) plan.postOuts = existing.plan.postOuts;
   }
+
+  // Bound the rolling plan without dropping the latest inherited roster,
+  // even after a long break. Never prune a current or future lockout.
+  const current = lockoutStart(pacificToday());
+  const past = Object.keys(plan.lockouts).filter(key => key < current).sort();
+  for (const key of past.slice(0, -52)) delete plan.lockouts[key];
 
   const updatedAt = new Date().toISOString();
   const nextVersion = expectedVersion + 1;

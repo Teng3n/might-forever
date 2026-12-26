@@ -4,7 +4,83 @@ import test from "node:test";
 import { groupPostOuts, nightCoverage, parsePostOuts, postOutRange, resolvePostOuts, teamsByNextRaid, upcomingRaids } from "../src/lib/raidPostOuts";
 import { createOfficerSessionCookie } from "../functions/_shared/officer-auth";
 import { onRequest } from "../functions/api/officer-raid-planner";
+import {
+  inheritedTeams, lockoutStart, placeRaider, publicationWeeks, rosterDrafts, teamDates, teamWithPlayer,
+  type RaidAssignment, type RaidPlan,
+} from "../src/lib/raidLockouts";
 import type { D1Database } from "../functions/_shared/character-history";
+
+const tank = (characterSlug: string): RaidAssignment => ({
+  characterSlug, assignedRole: "Tank", assignedSpec: "Protection", raidGroup: 1, offspecTank: false, offspecHealer: false,
+});
+const initialPlan = (): RaidPlan => ({
+  teams: [
+    { id: "team-a", name: "A", locked: false, assignments: [tank("bad-pawsture")] },
+    { id: "team-b", name: "B", locked: false, assignments: [tank("tengen-ryn")] },
+  ],
+  postOuts: [], ignoredPosts: [], lockouts: {},
+});
+
+test("Tuesday reset separates Saturday's next two teams but joins Tuesday's upcoming teams", () => {
+  const saturday = upcomingRaids(new Date("2026-12-26T21:00:00Z"));
+  const tuesday = upcomingRaids(new Date("2026-12-29T21:00:00Z"));
+  assert.deepEqual(publicationWeeks(saturday), { "team-a": "2026-12-22", "team-b": "2026-12-29" });
+  assert.deepEqual(publicationWeeks(tuesday), { "team-a": "2026-12-29", "team-b": "2026-12-29" });
+  assert.equal(publicationWeeks(tuesday, { "team-a": "2026-12-27", "team-b": "2026-12-30" }), null);
+  assert.deepEqual(teamDates("2026-12-29", "team-a"), ["2027-01-03", "2027-01-04"]);
+  assert.equal(lockoutStart("2027-03-15"), "2027-03-09");
+  assert.equal(lockoutStart("2027-03-16"), "2027-03-16");
+});
+
+test("a substitute can cover Wednesday without being removed from the preceding Sunday", () => {
+  const plan = initialPlan();
+  const drafts = rosterDrafts(plan);
+  const first = drafts.week("2026-12-22");
+  const second = drafts.week("2026-12-29");
+  const bad = first[0].assignments[0];
+  assert.equal(placeRaider(second, "team-b", bad, 1, { replace: "tengen-ryn" }), null);
+  drafts.commit("2026-12-29");
+  assert.equal(teamWithPlayer(first, bad.characterSlug)?.id, "team-a");
+  assert.equal(teamWithPlayer(second, bad.characterSlug)?.id, "team-b");
+  assert.equal(second[0].assignments.length, 0);
+  assert.equal(second[1].assignments.length, 1);
+  assert.equal(first[1].assignments[0].characterSlug, "tengen-ryn");
+  assert.notEqual(second[1].assignments[0], bad);
+  const reloaded = rosterDrafts(JSON.parse(JSON.stringify(plan)));
+  assert.equal(reloaded.at({ teamId: "team-a", date: "2026-12-28" }).assignments.length, 1);
+  assert.equal(reloaded.at({ teamId: "team-a", date: "2027-01-03" }).assignments.length, 0);
+  assert.equal(reloaded.at({ teamId: "team-b", date: "2027-01-06" }).assignments[0].characterSlug, bad.characterSlug);
+});
+
+test("an unedited preview inherits changes while explicitly planned resets stay independent", () => {
+  const plan = initialPlan();
+  const drafts = rosterDrafts(plan);
+  drafts.week("2026-12-29");
+  drafts.week("2026-12-22")[0].name = "Updated";
+  drafts.commit("2026-12-22");
+  assert.equal(drafts.week("2026-12-29")[0].name, "Updated");
+  drafts.week("2026-12-29")[0].name = "Future";
+  drafts.commit("2026-12-29");
+  drafts.week("2026-12-22")[0].name = "Earlier";
+  drafts.commit("2026-12-22");
+  assert.equal(inheritedTeams(plan, "2027-01-05")[0].name, "Future");
+});
+
+test("same-week moves and swaps keep a single assignment, and a full group or lock rejects changes", () => {
+  const { teams } = initialPlan();
+  const player = teams[0].assignments[0];
+  teams[1].locked = true;
+  assert.ok(placeRaider(teams, "team-b", player, 1));
+  teams[1].locked = false;
+  assert.equal(placeRaider(teams, "team-b", player, 1, { replace: "tengen-ryn", swap: true }), null);
+  assert.equal(teams[0].assignments[0].characterSlug, "tengen-ryn");
+  assert.equal(placeRaider(teams, "team-a", player, 2), null);
+  assert.equal(teams[1].assignments.length, 0);
+  assert.equal(teams[0].assignments.length, 2);
+  teams[1].assignments = Array.from({ length: 5 }, (_, i) => tank("tank-" + i));
+  assert.ok(placeRaider(teams, "team-b", player, 1));
+  assert.equal(teams[0].assignments.length, 2);
+});
 
 test("Saturday rolls forward to Sunday, Monday, Wednesday and Thursday", () => {
   assert.deepEqual(upcomingRaids(new Date("2026-12-26T21:00:00Z")), [
@@ -105,6 +181,21 @@ test("officer saves persist nights, including across legacy saves", async () => 
   assert.deepEqual((await read()).plan.postOuts, [entry]);
   assert.equal((await save(2, [])).status, 200);
   assert.deepEqual((await read()).plan.postOuts, []);
+
+  const weekly = initialPlan();
+  const put = (version: number) => onRequest({ env, request: new Request(url, {
+    method: "PUT", headers: { cookie }, body: JSON.stringify({ version, plan: weekly }),
+  }) });
+  weekly.lockouts["2026-12-22"] = structuredClone(weekly.teams);
+  const next = weekly.lockouts["2026-12-29"] = structuredClone(weekly.teams);
+  next[1].assignments.push(tank("bad-pawsture"));
+  assert.equal((await put(3)).status, 400);
+  next[0].assignments = [];
+  assert.equal((await put(3)).status, 200);
+  assert.deepEqual((await read()).plan.lockouts, weekly.lockouts);
+  assert.equal((await save(4)).status, 409);
+  weekly.lockouts["2026-12-30"] = next;
+  assert.equal((await put(4)).status, 400);
 });
 
 test("Discord dates cover shorthand, Pacific time and holiday rollover", () => {

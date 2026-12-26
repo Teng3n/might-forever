@@ -1,3 +1,5 @@
+import { inheritedTeams, publicationWeeks, teamDates, type RaidPlan } from "../../src/lib/raidLockouts";
+import { upcomingRaids } from "../../src/lib/raidPostOuts";
 import { readDiscordPostDates } from "../_shared/discord-post-outs";
 import {
   hasOfficerPasswordConfig,
@@ -93,7 +95,7 @@ interface DiscordMessage {
 
 type DiscordConfirmationMap = Record<
   string,
-  { discordUserId: string; discordName: string; teamId: DiscordRaidTeamId }
+  { discordUserId: string; discordName: string; teamId: DiscordRaidTeamId; lockout?: string }
 >;
 
 class DiscordApiError extends Error {
@@ -289,7 +291,7 @@ const parseDisplayMembers = (value: unknown) => {
   return members;
 };
 
-const snapshotAssignments = (planJson: string, displayMembers: Map<string, string>) => {
+const snapshotAssignments = (planJson: string, displayMembers: Map<string, string>, weeks: Record<DiscordRaidTeamId, string>) => {
   let plan: unknown;
   try {
     plan = JSON.parse(planJson);
@@ -299,7 +301,8 @@ const snapshotAssignments = (planJson: string, displayMembers: Map<string, strin
   if (!plan || typeof plan !== "object" || !Array.isArray((plan as Record<string, unknown>).teams)) return null;
 
   const snapshots: DiscordRaidAssignmentSnapshot[] = [];
-  const teams = (plan as { teams: unknown[] }).teams;
+  const teams: unknown[] = (["team-a", "team-b"] as const).map(id =>
+    inheritedTeams(plan as RaidPlan, weeks[id]).find(team => team.id === id));
   for (const candidate of teams) {
     if (!candidate || typeof candidate !== "object") return null;
     const team = candidate as Record<string, unknown>;
@@ -325,7 +328,7 @@ const snapshotAssignments = (planJson: string, displayMembers: Map<string, strin
       ) return null;
 
       snapshots.push({
-        teamId, characterSlug, characterName, assignedRole, assignedSpec, offspecTank, offspecHealer, raidGroup,
+        teamId, characterSlug, characterName, assignedRole, assignedSpec, offspecTank, offspecHealer, raidGroup, lockout: weeks[teamId],
       });
     }
   }
@@ -429,15 +432,13 @@ const syncPublicationConfirmationFormatting = async (
     return;
   }
 
-  const sourceConfirmedSlugs = new Set(Object.keys(confirmations));
-  const confirmedNames = new Set(sourceAssignments
-    .filter((assignment) => sourceConfirmedSlugs.has(assignment.characterSlug))
-    .map((assignment) => normalizeDiscordRaidName(assignment.characterName)));
-  const confirmedSlugs = new Set(assignments
-    .filter((assignment) => sourceConfirmedSlugs.has(assignment.characterSlug)
-      || confirmedNames.has(normalizeDiscordRaidName(assignment.characterName)))
-    .map((assignment) => assignment.characterSlug));
   for (const teamId of ["team-a", "team-b"] as const) {
+    const confirmed = sourceAssignments.filter(player => player.teamId === teamId &&
+      confirmations[teamId + ":" + player.characterSlug]);
+    const confirmedSlugs = new Set(assignments.filter(player => player.teamId === teamId && confirmed.some(other =>
+      other.lockout === player.lockout && (other.characterSlug === player.characterSlug ||
+        normalizeDiscordRaidName(other.characterName) === normalizeDiscordRaidName(player.characterName))))
+      .map(player => player.characterSlug));
     const messageId = teamId === "team-a" ? publication.team_a_message_id : publication.team_b_message_id;
     let message: DiscordMessage;
     try {
@@ -503,7 +504,11 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
     return jsonResponse({ ok: false, message: "The raid plan changed. Reload it before publishing to Discord." }, 409);
   }
 
-  const assignments = snapshotAssignments(saved.plan_json, displayMembers);
+  const weeks = publicationWeeks(upcomingRaids(), record.dates);
+  if (!weeks) return jsonResponse({ ok: false, message: "Raid dates changed. Reload before publishing." }, 409);
+  const dateLabel = (id: DiscordRaidTeamId) => teamDates(weeks[id], id).map(date =>
+    new Date(date).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })).join(" & ");
+  const assignments = snapshotAssignments(saved.plan_json, displayMembers, weeks);
   if (!assignments || assignments.length === 0) {
     return jsonResponse({ ok: false, message: "The saved raid plan has no publishable assignments." }, 400);
   }
@@ -526,13 +531,13 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
     token,
     channel.id,
     existingIds?.["team-b"],
-    buildDiscordRaidTeamPost("team-b", assignments.filter((assignment) => assignment.teamId === "team-b"), roleEmojis),
+    buildDiscordRaidTeamPost("team-b", assignments.filter((assignment) => assignment.teamId === "team-b"), roleEmojis, dateLabel("team-b")),
   );
   const teamA = await upsertDiscordMessage(
     token,
     channel.id,
     existingIds?.["team-a"],
-    buildDiscordRaidTeamPost("team-a", assignments.filter((assignment) => assignment.teamId === "team-a"), roleEmojis),
+    buildDiscordRaidTeamPost("team-a", assignments.filter((assignment) => assignment.teamId === "team-a"), roleEmojis, dateLabel("team-a")),
   );
 
   await ensureConfirmationReaction(token, channel.id, teamA.message.id);
@@ -700,9 +705,9 @@ const readConfirmations = async (env: DiscordRaidEnv, db: D1Database, token: str
       const match = classifyDiscordRaidReaction(assignments, teamId, names, overrideName);
       const discordName = member?.nick ?? member?.user.global_name ?? user.global_name ?? user.username;
       if (match.kind === "confirmed") {
-        if (!confirmations[match.assignment.characterSlug]) {
-          confirmations[match.assignment.characterSlug] = { discordUserId: user.id, discordName, teamId };
-        }
+        confirmations[teamId + ":" + match.assignment.characterSlug] ??= {
+          discordUserId: user.id, discordName, teamId, lockout: match.assignment.lockout,
+        };
         continue;
       }
       if (match.kind === "known-other-team") continue;
@@ -732,7 +737,7 @@ const readConfirmations = async (env: DiscordRaidEnv, db: D1Database, token: str
 
   // Post-outs change the plan version without changing the published assignments.
   const publishedNames = new Map(assignments.map(player => [player.characterSlug, player.characterName]));
-  const current = savedPlan && snapshotAssignments(savedPlan.plan_json, publishedNames);
+  const current = savedPlan && snapshotAssignments(savedPlan.plan_json, publishedNames, publicationWeeks(upcomingRaids())!);
   return {
     publication: publicationResponse(guildId, publication),
     confirmations,

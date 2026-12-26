@@ -7019,6 +7019,65 @@ summary.character-talent-label > span:first-child::before {
   gap: 12px;
 }
 
+.raid-transfer {
+  width: min(440px, 92vw);
+  padding: 22px;
+  border: 1px solid #475983;
+  border-radius: 10px;
+  color: var(--text);
+  background: #131c32;
+}
+
+.raid-transfer::backdrop {
+  background: rgb(3 7 16 / 75%);
+}
+
+.raid-transfer h2 {
+  font-size: 1.2rem;
+  margin: 0;
+}
+
+.raid-transfer p {
+  white-space: pre-line;
+  line-height: 1.65;
+  color: #c1cce5;
+}
+
+.raid-transfer form > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.raid-lockout-note {
+  padding: 9px 12px;
+  border-left: 3px solid #96adff;
+  background: #151e32;
+  color: #d3dffe;
+  font-size: 0.87rem;
+  line-height: 1.45;
+}
+
+.raid-lockout-range {
+  color: #b6c9fc;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.raid-roster-totals .raid-lockout-range {
+  grid-column: 1 / -1;
+}
+
+.raid-night.is-reset {
+  border-top: 2px solid #829bce;
+}
+
+.raid-night-day .raid-reset {
+  color: #b6c9fc;
+  display: block;
+  margin: 2px 0 0;
+}
+
 .raid-team-switcher {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
