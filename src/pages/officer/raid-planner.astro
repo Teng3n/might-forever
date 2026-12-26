@@ -36,7 +36,6 @@ import Layout from "../../layouts/Layout.astro";
               <label class="field">From<input type="date" name="start" required /></label>
               <label class="field">Through (optional)<input type="date" name="end" /></label>
               <button class="filter-button is-subtle" type="submit">Mark out</button>
-              <label class="field">Import dates<input type="file" accept=".json" data-import-dates /></label>
             </form>
             <p class="info-note" data-range-status aria-live="polite"></p>
             <div class="raid-upcoming-outs" data-upcoming-outs hidden></div>
@@ -114,7 +113,7 @@ import Layout from "../../layouts/Layout.astro";
 <script>
   import {
     resolvePostOuts, type DiscordPost, nightCoverage, pacificToday, parsePostOuts, postOutRange,
-    upcomingRaids, raidSchedules, type PostOut,
+    upcomingRaids, teamsByNextRaid, raidSchedules, type PostOut,
   } from "../../lib/raidPostOuts";
   import { getForeverRaidBuffCoverage, type ForeverRaidGroup } from "../../lib/foreverRaidBuffs";
   import { optimizeRaidGroups, orderRaidGroupSlots } from "../../lib/raidGroupOptimizer";
@@ -240,6 +239,7 @@ import Layout from "../../layouts/Layout.astro";
   let plan: RaidPlan = { teams: [], postOuts: [], ignoredPosts: [] };
   const agenda = planner?.querySelector<HTMLElement>("[data-raid-agenda]");
   let nights = upcomingRaids();
+  let reviewDay = pacificToday();
   const selectedNights = new Map<TeamId, string>();
   const nightFor = (team: RaidTeam) => selectedNights.get(team.id) ?? nights.find(night => night.teamId === team.id)!.date;
   const coverageFor = (team: RaidTeam) => nightCoverage(team.assignments, synced.entries, nightFor(team));
@@ -546,10 +546,10 @@ import Layout from "../../layouts/Layout.astro";
     render();
   };
 
-  const renderTeamSwitcher = () => {
+  const renderTeamSwitcher = (teams: RaidTeam[]) => {
     if (!teamSwitcher) return;
     teamSwitcher.replaceChildren();
-    for (const team of plan.teams) {
+    for (const team of teams) {
       const { tanks, healers, available } = coverageFor(team);
       const button = createButton("", `raid-team-switch ${team.id === activeTeamId ? "is-active" : ""}`, () => selectTeam(team.id));
       const name = document.createElement("strong");
@@ -697,19 +697,6 @@ import Layout from "../../layouts/Layout.astro";
     const fields = new FormData(rangeForm);
     addDates(postOutRange(String(fields.get("player")), String(fields.get("start")), String(fields.get("end") || fields.get("start"))));
   });
-  const importDates = agenda?.querySelector<HTMLInputElement>("[data-import-dates]");
-  importDates?.addEventListener("change", async () => {
-    const file = importDates.files?.[0];
-    if (!file) return;
-    importDates.value = "";
-    try {
-      const entries = file.size <= 500000 ? parsePostOuts(JSON.parse(await file.text())) : null;
-      if (!entries?.length) throw new Error();
-      addDates(entries);
-    } catch {
-      setText("[data-range-status]", "Choose a JSON list of characterSlug and date pairs under 500 KB.");
-    }
-  });
   let recentPosts: DiscordPost[] = [];
   let synced = resolvePostOuts([], [], [], []);
   let syncRequest: AbortController | undefined;
@@ -719,6 +706,7 @@ import Layout from "../../layouts/Layout.astro";
     syncRequest?.abort();
     syncRequest = undefined;
     recentPosts = [];
+    expandedOuts.clear();
     synced = resolvePostOuts([], [], [], []);
     lastSync = "";
     syncFailed = false;
@@ -754,7 +742,7 @@ import Layout from "../../layouts/Layout.astro";
   const renderSyncStatus = () => {
     const message = syncFailed ? (lastSync ? "Sync failed · Showing posts from " + lastSync + " PT" : "Sync failed · Showing manual absences only")
       : lastSync ? "Synced " + lastSync + " PT" : "Checking Discord…";
-    const hidden = recentPosts.some(post => post.hidden);
+    const hidden = synced.matched.some(post => post.slug && post.hidden && !post.dismissed);
     const pending = synced.pending.size;
     setText("[data-review-count]", syncFailed ? "Sync failed" : !lastSync ? "Checking Discord…" :
       pending ? pending + (pending === 1 ? " player to review" : " players to review") : "");
@@ -772,9 +760,11 @@ import Layout from "../../layouts/Layout.astro";
       const team = getTeamForSlug(post.slug);
       if (!team) return [];
       const dates = post.dates.filter(date => nights.some(night => night.date === date && night.teamId === team.id));
-      if (post.dates.length ? !dates.length : !synced.pending.has(post.slug) && !post.dismissed) return [];
+      if (post.dates.length && !dates.length) return [];
       return [{ ...post, dates }];
     });
+    posts.sort((a, b) => Number(a.dismissed) - Number(b.dismissed) ||
+      (a.dates[0] ?? "").localeCompare(b.dates[0] ?? ""));
     setText("[data-post-count]", "Discord posts (" + posts.length + ")");
     for (const post of posts) {
       const row = document.createElement("article");
@@ -782,11 +772,11 @@ import Layout from "../../layouts/Layout.astro";
       link.href = post.url;
       link.target = "_blank";
       link.rel = "noreferrer";
-      link.textContent = post.names[0] + " · " + dayLabel(pacificToday(new Date(post.timestamp))) + " ↗";
+      link.textContent = post.names[0] + " ↗";
       const text = document.createElement("span");
       const dates = post.dates.map(date => dayLabel(date) + (plan.ignoredPosts.includes(post.id + ":" + date) ? " (cleared)" : ""));
       text.textContent = (post.slug ? playerName(post.slug) : "No roster match") + " · " +
-        (dates.length ? dates.join(", ") : "Check dates in Discord");
+        (dates.length ? dates.join(", ") : post.dismissed ? "Ignored" : "No dates · Check in Discord");
       row.append(link, text);
       const actions = document.createElement("div");
       if (post.slug) {
@@ -839,11 +829,13 @@ import Layout from "../../layouts/Layout.astro";
     return button;
   };
 
+  const expandedOuts = new Set<string>();
   const renderNight = (team: RaidTeam, date: string, index: number) => {
     const { out, available, tanks, healers, dps } = nightCoverage(team.assignments, synced.entries, date);
     const selected = team.id === activeTeamId && date === nightFor(team);
-    const row = createButton("", "raid-agenda-grid raid-night", () => selectNight(team, date));
-    row.setAttribute("aria-pressed", String(selected));
+    const row = document.createElement("div");
+    row.className = "raid-agenda-grid raid-night";
+    row.classList.toggle("is-selected", selected);
     row.dataset.date = date;
     const cell = (className: string, value: string) => {
       const span = document.createElement("span");
@@ -852,7 +844,9 @@ import Layout from "../../layouts/Layout.astro";
       row.append(span);
       return span;
     };
-    const day = cell("raid-night-day", dayLabel(date));
+    const day = createButton(dayLabel(date), "raid-night-day", () => selectNight(team, date));
+    day.setAttribute("aria-pressed", String(selected));
+    row.append(day);
     if (index === 0) {
       const next = document.createElement("small");
       next.textContent = "Next";
@@ -861,15 +855,42 @@ import Layout from "../../layouts/Layout.astro";
     cell("raid-night-team", team.name);
     const count = cell("raid-night-count", available.length + " / 20");
     const names = out.map(player => playerName(player.characterSlug)).join(", ");
-    cell("raid-night-absent" + (out.length ? " has-outs" : ""), names || "—");
+    const crowded = out.length > 2;
+    const absent = cell("raid-night-absent" + (out.length ? " has-outs" : ""), crowded ? "" : names || "—");
     const needs = [
       tanks < 2 && (2 - tanks) + (tanks === 1 ? " tank" : " tanks"),
       healers < 4 && (4 - healers) + (healers === 3 ? " healer" : " healers"),
       dps < 14 && (14 - dps) + " DPS",
     ].filter(Boolean).join(" · ");
     cell("raid-night-needs" + (needs ? " is-short" : ""), needs || "Covered");
-    row.setAttribute("aria-label", [dayLabel(date), team.name, count.textContent + " available",
-      names ? "Out " + names : "No post-outs", needs ? "Need " + needs : "Covered"].join(", "));
+    if (crowded) {
+      const list = document.createElement("ul");
+      list.className = "raid-night-details";
+      list.id = "outs-" + date;
+      for (const player of out) {
+        const item = document.createElement("li");
+        const role = document.createElement("small");
+        role.textContent = player.assignedRole;
+        item.append(playerName(player.characterSlug), role);
+        list.append(item);
+      }
+      const toggle = createButton(out.length + " out", "raid-night-toggle", () => {
+        if (expandedOuts.has(date)) expandedOuts.delete(date);
+        else expandedOuts.add(date);
+        updateExpanded();
+      });
+      const updateExpanded = () => {
+        list.hidden = !expandedOuts.has(date);
+        toggle.setAttribute("aria-expanded", String(!list.hidden));
+      };
+      toggle.setAttribute("aria-label", out.length + " posted out on " + dayLabel(date));
+      toggle.setAttribute("aria-controls", list.id);
+      updateExpanded();
+      absent.append(toggle);
+      row.append(list);
+    }
+    day.setAttribute("aria-label", [dayLabel(date), team.name, count.textContent + " available",
+      crowded ? out.length + " posted out" : names ? "Out " + names : "No post-outs", needs ? "Need " + needs : "Covered"].join(", "));
     return row;
   };
 
@@ -878,10 +899,16 @@ import Layout from "../../layouts/Layout.astro";
     agenda.hidden = false;
     renderPosts();
     const list = agenda.querySelector<HTMLElement>("[data-raid-nights]")!;
-    const focused = list.contains(document.activeElement);
+    const focused = document.activeElement?.closest<HTMLElement>(".raid-night")?.dataset.date;
+    const wasToggle = document.activeElement?.classList.contains("raid-night-toggle");
     const teams = new Map(plan.teams.map(team => [team.id, team]));
     list.replaceChildren(...nights.map(({ teamId, date }, index) => renderNight(teams.get(teamId)!, date, index)));
-    if (focused) list.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+    if (focused) {
+      const row = list.querySelector<HTMLElement>(`[data-date="${focused}"]`);
+      const target = (wasToggle && row?.querySelector<HTMLButtonElement>(".raid-night-toggle")) ||
+        row?.querySelector<HTMLButtonElement>(".raid-night-day") || list.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+      target?.focus({ preventScroll: true });
+    }
 
     const playerPicker = rangeForm?.querySelector<HTMLSelectElement>("select");
     if (playerPicker) {
@@ -912,11 +939,13 @@ import Layout from "../../layouts/Layout.astro";
   const refreshAgenda = () => {
     if (!loaded || document.hidden) return;
     const next = upcomingRaids();
-    if (next[0].date === nights[0].date) return;
-    nights = next;
-    for (const [teamId, date] of selectedNights) {
-      if (!nights.some(night => night.teamId === teamId && night.date === date)) selectedNights.delete(teamId);
+    if (next[0].date === nights[0].date) {
+      if (reviewDay !== pacificToday()) render();
+      return;
     }
+    nights = next;
+    expandedOuts.clear();
+    selectedNights.clear();
     if (!selectedAssignmentSlug && !selectedPoolSlug) activeTeamId = nights[0].teamId;
     render();
   };
@@ -1052,7 +1081,7 @@ import Layout from "../../layouts/Layout.astro";
     header.className = "raid-frame-board-header";
     titleWrap.className = "raid-frame-board-title";
     eyebrow.className = "eyebrow";
-    eyebrow.textContent = raidSchedules[team.id].label + " · " + dayLabel(nightFor(team));
+    eyebrow.textContent = (team.id === nights[0].teamId ? "Up next · " : "") + raidSchedules[team.id].label;
     title.className = "raid-frame-team-name";
     title.value = team.name;
     title.maxLength = 60;
@@ -1119,7 +1148,23 @@ import Layout from "../../layouts/Layout.astro";
       groupCard.append(groupHeader, slots);
       groups.append(groupCard);
     }
-    boardCard.append(header, readiness);
+    const dates = document.createElement("div");
+    dates.className = "raid-board-dates";
+    dates.setAttribute("role", "group");
+    dates.setAttribute("aria-label", team.name + " raid nights");
+    for (const { teamId, date } of nights) {
+      if (teamId !== team.id) continue;
+      const { out } = nightCoverage(team.assignments, synced.entries, date);
+      const tab = createButton(dayLabel(date), "raid-board-date", () => selectNight(team, date));
+      tab.dataset.boardDate = date;
+      tab.setAttribute("aria-pressed", String(date === nightFor(team)));
+      const status = document.createElement("span");
+      status.textContent = out.length ? out.length + " out" : "No outs";
+      status.classList.toggle("has-outs", out.length > 0);
+      tab.append(status);
+      dates.append(tab);
+    }
+    boardCard.append(header, dates, readiness);
     for (const role of ["Tank", "Healer"] as const) {
       if (role === "Tank" ? tanks >= 2 : healers >= 4) continue;
       const backups = available.filter(player => player.assignedRole !== role &&
@@ -1134,9 +1179,11 @@ import Layout from "../../layouts/Layout.astro";
     return boardCard;
   };
 
-  const renderBoard = () => {
+  const renderBoard = (teams = teamsByNextRaid(plan.teams, nights)) => {
     if (!board) return;
-    board.replaceChildren(...plan.teams.map(createRaidTeamBoard));
+    const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.boardDate : null;
+    board.replaceChildren(...teams.map(createRaidTeamBoard));
+    if (focused) board.querySelector<HTMLButtonElement>(`[data-board-date="${focused}"]`)?.focus({ preventScroll: true });
   };
 
   const renderInspector = () => {
@@ -1309,12 +1356,14 @@ import Layout from "../../layouts/Layout.astro";
 
   const render = () => {
     if (!loaded) return;
+    reviewDay = pacificToday();
     synced = resolvePostOuts(plan.teams.flatMap(team => team.assignments.map(({ characterSlug }) =>
-      ({ characterSlug, characterName: playerName(characterSlug) }))), recentPosts, plan.postOuts, plan.ignoredPosts);
+      ({ characterSlug, characterName: playerName(characterSlug) }))), recentPosts, plan.postOuts, plan.ignoredPosts, reviewDay, nights[0].date);
     renderAgenda();
-    renderTeamSwitcher();
+    const orderedTeams = teamsByNextRaid(plan.teams, nights);
+    renderTeamSwitcher(orderedTeams);
     renderPool();
-    renderBoard();
+    renderBoard(orderedTeams);
     renderInspector();
     renderBuffs();
     const assignments = plan.teams.flatMap((team) => team.assignments);

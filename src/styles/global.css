@@ -6712,6 +6712,7 @@ summary.character-talent-label > span:first-child::before {
 }
 
 .raid-night {
+  position: relative;
   width: 100%;
   color: var(--text);
   font: inherit;
@@ -6726,12 +6727,32 @@ summary.character-talent-label > span:first-child::before {
   background: #18233e;
 }
 
-.raid-night[aria-pressed="true"] {
+.raid-night.is-selected {
   background: #1d2b4d;
   box-shadow: inset 3px 0 #96adff;
 }
 
-.raid-night:focus-visible {
+.raid-night-day {
+  border: 0;
+  padding: 0;
+  color: inherit;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.raid-night-day::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.raid-night-day:focus-visible {
+  outline: none;
+}
+
+.raid-night-day:focus-visible::after {
   outline: 2px solid #b6c5ff;
   outline-offset: -2px;
 }
@@ -6756,6 +6777,61 @@ summary.character-talent-label > span:first-child::before {
 .raid-night-absent.has-outs {
   color: #ff999d;
   font-weight: 650;
+}
+
+.raid-night-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #86414d;
+  background: #401f2f;
+  border-radius: 5px;
+  padding: 3px 9px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.raid-night-toggle::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.raid-night-toggle[aria-expanded="true"]::after {
+  transform: translateY(2px) rotate(225deg);
+}
+
+.raid-night-details:not([hidden]) {
+  position: relative;
+  cursor: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr));
+  grid-column: 1 / -1;
+  gap: 6px 18px;
+  max-height: 12rem;
+  overflow: auto;
+  padding: 10px 0 0;
+  border-top: 1px solid #384661;
+  margin: 0;
+  list-style: none;
+}
+
+.raid-night-details li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  color: #ffb9b6;
+}
+
+.raid-night-details small {
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .raid-night-needs {
@@ -6841,7 +6917,7 @@ summary.character-talent-label > span:first-child::before {
   .raid-night-count { grid-area: count; text-align: right; }
   .raid-night-team { grid-area: team; font-size: 0.78rem; }
   .raid-night-absent { grid-area: absent; }
-  .raid-night-absent.has-outs::before { content: "Out · "; }
+  .raid-night-absent.has-outs:not(:has(button))::before { content: "Out · "; }
   .raid-night-needs { grid-area: needs; max-width: 40vw; text-align: right; }
   .raid-night-needs.is-short::before { content: "Need "; }
   .raid-agenda header, .raid-post-tools { padding: 12px 14px; }
@@ -6860,6 +6936,11 @@ summary.character-talent-label > span:first-child::before {
   padding: 8px;
   font: inherit;
   font-size: 0.84rem;
+}
+
+.raid-upcoming-outs {
+  max-height: 10rem;
+  overflow: auto;
 }
 
 .raid-post-clear {
@@ -7232,6 +7313,44 @@ summary.character-talent-label > span:first-child::before {
   min-height: 32px;
   padding: 5px 8px;
   font-size: 0.74rem;
+}
+
+.raid-board-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.raid-board-date {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-radius: 4px;
+  border: 1px solid #37435f;
+  background: #101623;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 7px 9px;
+  cursor: pointer;
+}
+
+.raid-board-date[aria-pressed="true"], .raid-board-date:hover {
+  background: #1d2b4d;
+  border-color: #819bdc;
+  color: var(--text);
+}
+
+.raid-board-date span {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.raid-board-date .has-outs {
+  color: #ff999d;
 }
 
 .raid-frame-readiness-bar {

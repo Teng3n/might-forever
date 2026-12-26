@@ -41,6 +41,12 @@ export const upcomingRaids = (now = new Date()): RaidNight[] => {
   return nights;
 };
 
+// Keep display order separate from the saved team and Discord publication order.
+export const teamsByNextRaid = <T extends { id: RaidTeamId }>(teams: T[], nights: RaidNight[]) => {
+  const byId = new Map(teams.map(team => [team.id, team]));
+  return [...new Set(nights.map(night => night.teamId))].flatMap(id => byId.get(id) ?? []);
+};
+
 export const parsePostOuts = (value: unknown): PostOut[] | null => {
   if (!Array.isArray(value) || value.length > 5000) return null;
   const entries: PostOut[] = [];
@@ -100,21 +106,26 @@ export type DiscordPost = {
 
 export const resolvePostOuts = (
   assignments: DiscordRaidNameAssignment[], posts: DiscordPost[], manual: PostOut[],
-  ignored: string[], today = pacificToday(),
+  ignored: string[], today = pacificToday(), firstRaid = today,
 ) => {
   const exclusions = new Set(ignored);
   const entries = new Map(manual.map(entry => [entry.characterSlug + ":" + entry.date, entry]));
   const pending = new Set<string>();
-  const matched = posts.map(post => {
+  const reviewSince = shiftDay(today, -6);
+  const matched = posts.flatMap(post => {
+    // Never reclassify a finished post as undated, or let a new post by
+    // the same person bring an old undated message back into review.
+    const dates = post.dates.filter(date => date >= firstRaid);
+    if (post.dates.length ? !dates.length : pacificToday(new Date(post.timestamp)) < reviewSince) return [];
     const slug = matchDiscordRaidAssignment(assignments, post.names, true)?.characterSlug;
     const dismissed = exclusions.has(post.id);
     if (slug && !dismissed) {
-      if (!post.dates.length && pacificToday(new Date(post.timestamp)) >= shiftDay(today, -6)) pending.add(slug);
-      for (const date of post.dates) {
+      if (!dates.length) pending.add(slug);
+      for (const date of dates) {
         if (!exclusions.has(post.id + ":" + date)) entries.set(slug + ":" + date, { characterSlug: slug, date });
       }
     }
-    return { ...post, slug, dismissed };
+    return [{ ...post, dates, slug, dismissed }];
   });
   return { entries: [...entries.values()], pending, matched };
 };

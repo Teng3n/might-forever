@@ -1,8 +1,7 @@
 import { discordPostDates, readDiscordPostDates } from "../functions/_shared/discord-post-outs";
-import { resolvePostOuts } from "../src/lib/raidPostOuts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { groupPostOuts, nightCoverage, parsePostOuts, postOutRange, upcomingRaids } from "../src/lib/raidPostOuts";
+import { groupPostOuts, nightCoverage, parsePostOuts, postOutRange, resolvePostOuts, teamsByNextRaid, upcomingRaids } from "../src/lib/raidPostOuts";
 import { createOfficerSessionCookie } from "../functions/_shared/officer-auth";
 import { onRequest } from "../functions/api/officer-raid-planner";
 import type { D1Database } from "../functions/_shared/character-history";
@@ -14,6 +13,18 @@ test("Saturday rolls forward to Sunday, Monday, Wednesday and Thursday", () => {
     { teamId: "team-b", date: "2026-12-30" },
     { teamId: "team-b", date: "2026-12-31" },
   ]);
+});
+
+test("boards follow the next team without changing the saved order or assignments", () => {
+  const teams = [{ id: "team-a" }, { id: "team-b" }] as const;
+  const saved = [...teams];
+  const order = (now: string) => teamsByNextRaid(saved, upcomingRaids(new Date(now)));
+  assert.deepEqual(order("2026-12-29T06:59:59Z"), [teams[0], teams[1]]);
+  assert.deepEqual(order("2026-12-29T07:00:00Z"), [teams[1], teams[0]]);
+  assert.deepEqual(order("2026-12-31T07:00:00Z"), [teams[1], teams[0]]);
+  assert.deepEqual(order("2027-01-01T07:00:00Z"), [teams[0], teams[1]]);
+  assert.deepEqual(saved, teams);
+  assert.equal(order("2026-12-30T17:00:00Z")[0], teams[1]);
 });
 
 test("keep a raid through the end of the night, then advance across the year", () => {
@@ -108,6 +119,24 @@ test("Discord dates cover shorthand, Pacific time and holiday rollover", () => {
   assert.deepEqual(discordPostDates("out 2/30", time), []);
   assert.equal(readDiscordPostDates("1583587917048057907", time, null, "12/22/26"), null);
   assert.deepEqual(readDiscordPostDates("1583587917048057907", time, time, "12/24/26"), ["2026-12-24"]);
+});
+
+test("drop finished Discord dates without hiding manual corrections or reopening old reviews", () => {
+  const player = { characterName: "Rage Beard", characterSlug: "rage-beard" };
+  const post = { names: ["Rage Beard"], timestamp: "2026-12-26T18:00:00Z", hidden: false, url: "" };
+  const same = { ...post, id: "same", dates: discordPostDates("same", post.timestamp) };
+  const manual = [{ characterSlug: player.characterSlug, date: "2026-12-30" }];
+  const result = resolvePostOuts([player], [
+    { ...post, id: "ended", dates: ["2026-12-27", "2026-12-28"] },
+    { ...post, id: "partial", dates: ["2026-12-28", "2026-12-31"] },
+    { ...same, id: "old", timestamp: "2026-12-15T18:00:00Z" },
+    { ...same, id: "old-ignored", timestamp: "2026-12-15T18:00:00Z" },
+    same,
+  ], manual, ["old-ignored"], "2026-12-28", "2026-12-30");
+  assert.deepEqual(result.matched.map(({ id, dates }) => [id, dates]), [["partial", ["2026-12-31"]], ["same", []]]);
+  assert.deepEqual(result.entries.map(entry => entry.date), ["2026-12-30", "2026-12-31"]);
+  assert.deepEqual([...result.pending], ["rage-beard"]);
+  assert.deepEqual(resolvePostOuts([player], [same], manual, ["same"], "2026-12-28").entries, manual);
 });
 
 test("post-outs follow the player, respect exceptions and disappear when Discord posts are deleted", () => {
