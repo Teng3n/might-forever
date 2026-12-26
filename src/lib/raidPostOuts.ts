@@ -4,8 +4,8 @@ export type PostOut = { characterSlug: string; date: string };
 export type RaidTeamId = "team-a" | "team-b";
 
 export const raidSchedules = {
-  "team-a": { label: "Sun / Mon", offsets: [5, 6] },
-  "team-b": { label: "Wed / Thu", offsets: [1, 2] },
+  "team-a": { label: "Sun / Mon", weekdays: [0, 1] },
+  "team-b": { label: "Wed / Thu", weekdays: [3, 4] },
 };
 
 // Store Pacific calendar days as ISO date strings. Do calendar math in UTC
@@ -19,10 +19,27 @@ export const shiftDay = (day: string, count: number) => {
   return date.toISOString().slice(0, 10);
 };
 
-export const raidReset = (day: string) => shiftDay(day, -((new Date(day).getUTCDay() + 5) % 7));
+export type RaidNight = { teamId: RaidTeamId; date: string };
 
-export const raidDates = (team: RaidTeamId, reset: string) =>
-  raidSchedules[team].offsets.map(offset => shiftDay(reset, offset));
+const pacificHour = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/Los_Angeles", hour: "2-digit", hourCycle: "h23",
+});
+
+// A raid remains useful to officers through its 11 PM Pacific finish.
+// Seven consecutive calendar days contain exactly four scheduled nights.
+export const upcomingRaids = (now = new Date()): RaidNight[] => {
+  const today = pacificToday(now);
+  const start = Number(pacificHour.format(now)) >= 23 ? 1 : 0;
+  const nights: RaidNight[] = [];
+  for (let offset = start; offset < start + 7; offset++) {
+    const date = shiftDay(today, offset);
+    const day = new Date(date).getUTCDay();
+    for (const teamId of Object.keys(raidSchedules) as RaidTeamId[]) {
+      if (raidSchedules[teamId].weekdays.includes(day)) nights.push({ teamId, date });
+    }
+  }
+  return nights;
+};
 
 export const parsePostOuts = (value: unknown): PostOut[] | null => {
   if (!Array.isArray(value) || value.length > 5000) return null;

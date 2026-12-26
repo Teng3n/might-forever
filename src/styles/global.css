@@ -6659,117 +6659,197 @@ summary.character-talent-label > span:first-child::before {
   }
 }
 
-.raid-week {
-  display: grid;
-  gap: 14px;
-  padding: 18px;
-  margin-bottom: 16px;
-}
-
-.raid-week header,
-.raid-week-actions,
-.raid-night-view,
-.raid-week-outs {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.raid-week header,
-.raid-night-view {
-  justify-content: space-between;
-}
-
-.raid-week h2,
-.raid-week h3,
-.raid-week p {
-  margin: 0;
-}
-
-.raid-week h2 {
-  font-size: 1.2rem;
-}
-
-.raid-week h3 {
-  font-size: 0.92rem;
-  margin-bottom: 8px;
-  overflow-wrap: anywhere;
-}
-
-.raid-week-teams,
-.raid-nights {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.raid-planner-frames {
   gap: 16px;
 }
 
-.raid-nights {
-  gap: 8px;
+.raid-agenda {
+  padding: 0;
+  overflow: hidden;
+}
+
+.raid-agenda header,
+.raid-roster-totals,
+.raid-post-form,
+.raid-upcoming-outs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.raid-agenda header {
+  justify-content: space-between;
+  padding: 16px 20px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.raid-agenda h2 {
+  color: var(--text);
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.raid-agenda-grid {
+  display: grid;
+  grid-template-columns: minmax(155px, 1.1fr) minmax(0, 1fr) minmax(88px, 0.7fr) minmax(0, 1.5fr) minmax(0, 1.25fr);
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.raid-agenda-labels {
+  padding-block: 8px;
+  color: var(--muted);
+  background: #0c1222;
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  letter-spacing: 0.07em;
 }
 
 .raid-night {
-  display: grid;
-  grid-template-rows: auto auto 1fr auto;
-  gap: 9px;
-  min-width: 0;
-  padding: 10px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: #0d1321;
-}
-
-.raid-night.is-selected {
-  border-color: #859afa;
-  background: #192342;
-}
-
-.raid-night-view {
   width: 100%;
-  padding: 5px 0;
-  background: transparent;
-  border: 0;
-  font: inherit;
-  font-size: 0.88rem;
   color: var(--text);
+  font: inherit;
+  font-size: 0.91rem;
+  border: none;
+  border-top: 1px solid #293451;
+  background: transparent;
   cursor: pointer;
 }
 
-.raid-night-view:hover strong,
-.raid-night-view[aria-pressed="true"] strong {
-  color: #b6c5ff;
-  text-decoration: underline;
-  text-underline-offset: 4px;
+.raid-night:hover {
+  background: #18233e;
 }
 
-.raid-night-view span,
-.raid-week-outs {
+.raid-night[aria-pressed="true"] {
+  background: #1d2b4d;
+  box-shadow: inset 3px 0 #96adff;
+}
+
+.raid-night:focus-visible {
+  outline: 2px solid #b6c5ff;
+  outline-offset: -2px;
+}
+
+.raid-night-day, .raid-night-count {
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.raid-night-day small {
+  color: #ffd88d;
+  font-size: 0.67rem;
+  margin-left: 8px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.raid-night-absent, .raid-night-team {
   color: var(--muted);
+}
+
+.raid-night-absent.has-outs {
+  color: #ff999d;
+  font-weight: 650;
+}
+
+.raid-night-needs {
+  color: #8ed8b4;
+  font-weight: 650;
+}
+
+.raid-night-needs.is-short,
+.raid-post-tools [data-review-count],
+.raid-backups {
+  color: #ffd28c;
+}
+
+.raid-roster-totals {
+  gap: 8px 24px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.raid-roster-totals strong {
+  margin-left: 4px;
+  color: var(--text);
+}
+
+.raid-post-tools {
+  border-top: 1px solid #293451;
+  padding: 12px 20px;
+  font-size: 0.86rem;
+}
+
+.raid-post-tools summary {
+  cursor: pointer;
+  color: #b6c5ff;
+}
+
+.raid-post-tools [data-review-count] {
+  margin-left: 8px;
   font-size: 0.78rem;
 }
 
-.raid-date-tools summary {
-  cursor: pointer;
-  color: #b6c5ff;
-  font-size: 0.9rem;
+.raid-post-content {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
 }
 
-.raid-date-tools form {
+.raid-post-content p {
+  margin: 0;
+}
+
+.raid-post-content p:empty {
+  display: none;
+}
+
+.raid-post-form {
   align-items: end;
-  margin: 10px 0;
 }
 
-.raid-date-tools label,
-.raid-date-tools input {
+.raid-post-form label,
+.raid-post-form input {
   min-width: 0;
   max-width: 100%;
 }
 
-.raid-week-teams header {
-  margin-bottom: 8px;
+.raid-backups {
+  font-size: 0.78rem;
+  line-height: 1.4;
 }
 
-.raid-week select,
+@media (max-width: 780px) {
+  .raid-agenda-labels {
+    display: none;
+  }
+
+  .raid-night {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "date count" "team team" "absent needs";
+    gap: 4px 12px;
+    padding: 12px 14px;
+  }
+
+  .raid-night-day { grid-area: date; }
+  .raid-night-count { grid-area: count; text-align: right; }
+  .raid-night-team { grid-area: team; font-size: 0.78rem; }
+  .raid-night-absent { grid-area: absent; }
+  .raid-night-absent.has-outs::before { content: "Out · "; }
+  .raid-night-needs { grid-area: needs; max-width: 40vw; text-align: right; }
+  .raid-night-needs.is-short::before { content: "Need "; }
+  .raid-agenda header, .raid-post-tools { padding: 12px 14px; }
+  .raid-post-form label { width: 100%; }
+  .raid-roster-totals { display: grid; grid-template-columns: 1fr 1fr; }
+}
+
+.raid-agenda select,
 .raid-member-inspector-actions select {
   min-width: 0;
   max-width: 100%;
@@ -6782,7 +6862,7 @@ summary.character-talent-label > span:first-child::before {
   font-size: 0.84rem;
 }
 
-.raid-week-clear {
+.raid-post-clear {
   max-width: 100%;
   overflow-wrap: anywhere;
   padding: 4px 7px;
@@ -6795,14 +6875,8 @@ summary.character-talent-label > span:first-child::before {
   font-weight: 700;
 }
 
-.raid-week-clear:hover {
+.raid-post-clear:hover {
   background: #6e2b3a;
-}
-
-.raid-night-gaps {
-  flex-basis: 100%;
-  color: #ffd58c;
-  line-height: 1.5;
 }
 
 .raid-post-flag {
@@ -6816,11 +6890,6 @@ summary.character-talent-label > span:first-child::before {
   background: #c9273e;
   border: 1px solid #ff96a0;
   font: 900 13px/1 system-ui, sans-serif;
-}
-
-.raid-post-review summary {
-  cursor: pointer;
-  color: #b6c5ff;
 }
 
 .raid-post-review {
@@ -6863,31 +6932,7 @@ summary.character-talent-label > span:first-child::before {
   color: #ffb9b6;
 }
 
-@media (max-width: 1100px) {
-  .raid-week-teams { grid-template-columns: 1fr; }
-}
-
-@media (max-width: 600px) {
-  .raid-nights { grid-template-columns: 1fr; }
-  .raid-week { padding: 12px; }
-  .raid-week-actions .filter-button { padding: 8px; font-size: 0.8rem; }
-}
-
 /* Compact in-game-style raid frames */
-.raid-frame-guide {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 24px;
-  padding: 14px 18px;
-  border-color: rgba(89, 111, 160, 0.42);
-  color: var(--muted);
-  font-size: 0.88rem;
-}
-
-.raid-frame-guide strong {
-  color: var(--text);
-}
-
 .raid-frame-app {
   display: grid;
   gap: 12px;
@@ -7589,7 +7634,7 @@ summary.character-talent-label > span:first-child::before {
 }
 
 .raid-planner-header h1 {
-  font-size: clamp(3rem, 7vw, 4.75rem);
+  font-size: clamp(2rem, 4vw, 3.25rem);
 }
 
 .raid-planner-save-cluster {
@@ -7695,12 +7740,6 @@ summary.character-talent-label > span:first-child::before {
 .raid-discord-confirmation.is-stale {
   background: rgba(215, 185, 103, 0.16);
   color: #d7b967;
-}
-
-.raid-planner-summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
 }
 
 .raid-planner-help {
@@ -8211,7 +8250,6 @@ summary.character-talent-label > span:first-child::before {
 }
 
 @media (max-width: 680px) {
-  .raid-planner-summary,
   .raid-team-readiness,
   .raid-split-grid,
   .raid-player-pool-list {
@@ -8264,7 +8302,6 @@ summary.character-talent-label > span:first-child::before {
 }
 
 @media (max-width: 480px) {
-  .raid-planner-summary,
   .raid-player-pool-list,
   .raid-split-grid {
     grid-template-columns: 1fr;

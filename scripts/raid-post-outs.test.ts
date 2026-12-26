@@ -2,18 +2,30 @@ import { discordPostDates, readDiscordPostDates } from "../functions/_shared/dis
 import { resolvePostOuts } from "../src/lib/raidPostOuts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { groupPostOuts, nightCoverage, pacificToday, parsePostOuts, postOutRange, raidDates, raidReset, shiftDay } from "../src/lib/raidPostOuts";
+import { groupPostOuts, nightCoverage, parsePostOuts, postOutRange, upcomingRaids } from "../src/lib/raidPostOuts";
 import { createOfficerSessionCookie } from "../functions/_shared/officer-auth";
 import { onRequest } from "../functions/api/officer-raid-planner";
 import type { D1Database } from "../functions/_shared/character-history";
 
-test("Pacific reset keeps both teams together across New Year and DST", () => {
-  const monday = pacificToday(new Date("2026-12-29T07:59:00Z"));
-  assert.equal(raidReset(monday), "2026-12-22");
-  const next = shiftDay(raidReset(monday), 7);
-  assert.deepEqual(raidDates("team-b", next), ["2026-12-30", "2026-12-31"]);
-  assert.deepEqual(raidDates("team-a", next), ["2027-01-03", "2027-01-04"]);
-  assert.equal(raidReset("2027-03-15"), "2027-03-09");
+test("Saturday rolls forward to Sunday, Monday, Wednesday and Thursday", () => {
+  assert.deepEqual(upcomingRaids(new Date("2026-12-26T21:00:00Z")), [
+    { teamId: "team-a", date: "2026-12-27" },
+    { teamId: "team-a", date: "2026-12-28" },
+    { teamId: "team-b", date: "2026-12-30" },
+    { teamId: "team-b", date: "2026-12-31" },
+  ]);
+});
+
+test("keep a raid through the end of the night, then advance across the year", () => {
+  assert.equal(upcomingRaids(new Date("2026-12-29T06:59:59Z"))[0].date, "2026-12-28");
+  assert.deepEqual(upcomingRaids(new Date("2026-12-29T07:00:00Z")).map(night => night.date),
+    ["2026-12-30", "2026-12-31", "2027-01-03", "2027-01-04"]);
+});
+
+test("Pacific daylight time and mid-pair changes preserve chronological order", () => {
+  assert.equal(upcomingRaids(new Date("2027-03-15T05:59:00Z"))[0].date, "2027-03-14");
+  assert.deepEqual(upcomingRaids(new Date("2027-03-15T06:00:00Z")).map(night => night.date),
+    ["2027-03-15", "2027-03-17", "2027-03-18", "2027-03-21"]);
 });
 
 const entry = { characterSlug: "second-tank", date: "2026-12-23" };
