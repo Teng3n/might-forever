@@ -31,6 +31,7 @@ const allowedRaidGroups = new Set<RaidGroup>([1, 2, 3, 4]);
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const emptyPlan = (): RaidPlan => ({
+  playerCategories: {},
   lockouts: {},
   postOuts: [],
   ignoredPosts: [],
@@ -125,6 +126,13 @@ const parsePlan = (value: unknown): RaidPlan | null => {
   const ignoredPosts = row.ignoredPosts ?? [];
   if (!Array.isArray(ignoredPosts) || ignoredPosts.length > 5000 ||
       ignoredPosts.some(id => typeof id !== "string" || !/^\d{17,20}(?::20\d{2}-\d{2}-\d{2})?$/.test(id))) return null;
+  const categories = row.playerCategories === undefined ? {} : row.playerCategories;
+  if (!categories || typeof categories !== "object" || Array.isArray(categories) || Object.keys(categories).length > 5000) return null;
+  const playerCategories: RaidPlan["playerCategories"] = {};
+  for (const [slug, category] of Object.entries(categories)) {
+    if (slug.length > 256 || !slugPattern.test(slug) || (category !== "main" && category !== "backup")) return null;
+    playerCategories[slug] = category;
+  }
   const teams = parseTeams(row.teams);
   if (!teams) return null;
   const lockouts: RaidPlan["lockouts"] = {};
@@ -139,7 +147,7 @@ const parsePlan = (value: unknown): RaidPlan | null => {
     lockouts[start] = weeklyTeams;
   }
   return {
-    teams, lockouts,
+    teams, lockouts, playerCategories,
     postOuts: parsePostOuts((value as Record<string, unknown>).postOuts) ?? [],
     ignoredPosts: [...new Set<string>(ignoredPosts)],
   };
@@ -209,11 +217,12 @@ export const onRequest = async ({ request, env }: PagesContext) => {
   if (Object.hasOwn(planRecord, "postOuts") && !parsePostOuts(planRecord.postOuts)) {
     return jsonResponse({ ok: false, message: "Invalid post-out dates or character names." }, 400);
   }
-  if (!Object.hasOwn(planRecord, "lockouts") || !Object.hasOwn(planRecord, "ignoredPosts") || !Object.hasOwn(planRecord, "postOuts")) {
+  if (["lockouts", "ignoredPosts", "postOuts", "playerCategories"].some(key => !Object.hasOwn(planRecord, key))) {
     const existing = await readPlan(env.HISTORY_DB);
     if (!Object.hasOwn(planRecord, "lockouts") && Object.keys(existing.plan.lockouts).length) {
       return jsonResponse({ ok: false, message: "Reload the planner to edit weekly rosters." }, 409);
     }
+    if (!Object.hasOwn(planRecord, "playerCategories")) plan.playerCategories = existing.plan.playerCategories;
     if (!Object.hasOwn(planRecord, "ignoredPosts")) plan.ignoredPosts = existing.plan.ignoredPosts;
     if (!Object.hasOwn(planRecord, "postOuts")) plan.postOuts = existing.plan.postOuts;
   }

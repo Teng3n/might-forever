@@ -6,7 +6,7 @@ import { createOfficerSessionCookie } from "../functions/_shared/officer-auth";
 import { onRequest } from "../functions/api/officer-raid-planner";
 import {
   inheritedTeams, lockoutStart, placeRaider, publicationWeeks, raidColumns, rosterDrafts, rosterGroups, availableRaiders, publicationNights, teamDates, teamWithPlayer,
-  type RaidAssignment, type RaidPlan,
+  categoryFor, groupAvailableRaiders, type RaidAssignment, type RaidPlan,
 } from "../src/lib/raidLockouts";
 import type { D1Database } from "../functions/_shared/character-history";
 
@@ -18,7 +18,7 @@ const initialPlan = (): RaidPlan => ({
     { id: "team-a", name: "A", locked: false, assignments: [tank("bad-pawsture")] },
     { id: "team-b", name: "B", locked: false, assignments: [tank("tengen-ryn")] },
   ],
-  postOuts: [], ignoredPosts: [], lockouts: {},
+  postOuts: [], ignoredPosts: [], lockouts: {}, playerCategories: {},
 });
 
 test("two rolling weeks show four boards and eight dates in order, including the year boundary", () => {
@@ -78,6 +78,25 @@ test("the pool excludes both rosters in the selected lockout and only that night
   assert.deepEqual(pool("2026-12-27"), []);
   assert.deepEqual(pool("2026-12-28"), ["sub"]);
   assert.deepEqual(pool("2026-12-30"), ["bad-pawsture", "sub"]);
+});
+
+test("raider categories order only eligible characters and follow them across resets", () => {
+  const plan = initialPlan();
+  plan.playerCategories = { "bad-pawsture": "main", sub: "backup", healer: "main" };
+  const roster = ["new", "sub", "healer", "bad-pawsture"].map(slug => ({ slug, level: 60 }));
+  const drafts = rosterDrafts(plan);
+  const groups = (date: string) => groupAvailableRaiders(plan, availableRaiders(roster,
+    drafts.week(lockoutStart(date)), [{ characterSlug: "healer", date: "2026-12-27" }], date, 60))
+    .map(group => [group.id, group.members.map(member => member.slug)]);
+  assert.deepEqual(groups("2026-12-27"), [["backup", ["sub"]], ["unknown", ["new"]]]);
+  drafts.week("2026-12-29")[0].assignments = [];
+  drafts.commit("2026-12-29");
+  assert.deepEqual(groups("2026-12-30"), [
+    ["main", ["healer", "bad-pawsture"]], ["backup", ["sub"]], ["unknown", ["new"]],
+  ]);
+  delete plan.playerCategories.sub;
+  assert.equal(categoryFor(plan, "sub"), "unknown");
+  assert.deepEqual(groups("2026-12-27"), [["unknown", ["new", "sub"]]]);
 });
 
 test("Tuesday reset separates Saturday's next two teams but joins Tuesday's upcoming teams", () => {
@@ -210,7 +229,7 @@ test("reject malformed dates and slugs, drop Discord text and repeated dates", (
   assert.equal(parsePostOuts([{ ...entry, characterSlug: "bad slug" }]), null);
 });
 
-test("officer saves persist nights, including across legacy saves", async () => {
+const plannerFixture = async () => {
   let stored: unknown = null;
   const env = {
     SYNC_TRIGGER_PASSWORD: "fixture",
@@ -233,18 +252,41 @@ test("officer saves persist nights, including across legacy saves", async () => 
   const save = (version: number, postOuts?: unknown) => onRequest({ env, request: new Request(url, {
     method: "PUT", headers: { cookie }, body: JSON.stringify({ version, plan: { teams, postOuts } }),
   }) });
+  const read = async () => (await onRequest({ env, request: new Request(url, { headers: { cookie } }) })).json();
+  const put = (version: number, plan: unknown) => onRequest({ env, request: new Request(url, {
+    method: "PUT", headers: { cookie }, body: JSON.stringify({ version, plan }),
+  }) });
+  return { read, save, put };
+};
+
+test("category saves survive legacy clients, validate entries and allow clearing without creating a lockout", async () => {
+  const { read, put, save } = await plannerFixture();
+  assert.deepEqual((await read()).plan.playerCategories, {});
+  const plan = initialPlan();
+  plan.playerCategories = { "bad-pawsture": "main", "sub": "backup" };
+  assert.equal((await put(0, plan)).status, 200);
+  assert.deepEqual((await read()).plan, plan);
+  assert.equal((await save(1)).status, 200);
+  assert.deepEqual((await read()).plan.playerCategories, plan.playerCategories);
+  for (const playerCategories of [[], null, "main", { "bad slug": "main" }, { sub: "other" }, { sub: 123 }]) {
+    assert.equal((await put(2, { ...plan, playerCategories })).status, 400);
+  }
+  assert.deepEqual((await read()).plan.playerCategories, plan.playerCategories);
+  assert.equal((await put(2, { ...plan, playerCategories: {} })).status, 200);
+  assert.deepEqual((await read()).plan.playerCategories, {});
+});
+
+test("officer saves persist nights, including across legacy saves", async () => {
+  const { read, save, put: putPlan } = await plannerFixture();
   assert.equal((await save(0, [entry])).status, 200);
   assert.equal((await save(1)).status, 200);
   assert.equal((await save(2, ["invalid"])).status, 400);
-  const read = async () => (await onRequest({ env, request: new Request(url, { headers: { cookie } }) })).json();
   assert.deepEqual((await read()).plan.postOuts, [entry]);
   assert.equal((await save(2, [])).status, 200);
   assert.deepEqual((await read()).plan.postOuts, []);
 
   const weekly = initialPlan();
-  const put = (version: number) => onRequest({ env, request: new Request(url, {
-    method: "PUT", headers: { cookie }, body: JSON.stringify({ version, plan: weekly }),
-  }) });
+  const put = (version: number) => putPlan(version, weekly);
   weekly.lockouts["2026-12-22"] = structuredClone(weekly.teams);
   const next = weekly.lockouts["2026-12-29"] = structuredClone(weekly.teams);
   next[1].assignments.push(tank("bad-pawsture"));

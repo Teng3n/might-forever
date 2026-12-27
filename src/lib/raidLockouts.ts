@@ -16,12 +16,29 @@ export type RaidTeam = {
   locked: boolean;
   assignments: RaidAssignment[];
 };
+export const raiderCategories = [
+  { id: "main", label: "Main raider", heading: "Main raiders" },
+  { id: "backup", label: "Backup raider", heading: "Backup raiders" },
+  { id: "unknown", label: "Unknown / Misc", heading: "Unknown / Misc" },
+] as const;
+export type RaiderCategory = typeof raiderCategories[number]["id"];
+
 export type RaidPlan = {
+  // Categories follow the character across resets. Missing entries are unclassified.
+  playerCategories: Record<string, Exclude<RaiderCategory, "unknown">>;
   teams: RaidTeam[];
   lockouts: Record<string, RaidTeam[]>;
   postOuts: PostOut[];
   ignoredPosts: string[];
 };
+
+export const categoryFor = (plan: RaidPlan, slug: string): RaiderCategory =>
+  Object.hasOwn(plan.playerCategories, slug) ? plan.playerCategories[slug] : "unknown";
+
+export const groupAvailableRaiders = <T extends { slug: string }>(plan: RaidPlan, members: T[]) =>
+  raiderCategories.map(category => ({
+    ...category, members: members.filter(member => categoryFor(plan, member.slug) === category.id),
+  })).filter(group => group.members.length);
 
 // Dates already represent the Pacific raid night. The preceding Tuesday
 // identifies its reset, including Sunday and Monday after a year boundary.

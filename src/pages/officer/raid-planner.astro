@@ -81,6 +81,7 @@ import Layout from "../../layouts/Layout.astro";
               </select>
             </label>
           </div>
+          <p class="raid-category-help">Use the arrow beside a name to set a category for all nights. Select <strong>Save plan</strong> to share changes with officers.</p>
           <div class="raid-frame-pool-list" data-player-pool-list></div>
           <p class="raid-player-pool-empty" data-player-pool-empty hidden></p>
 
@@ -129,6 +130,7 @@ import Layout from "../../layouts/Layout.astro";
   } from "../../lib/raidPostOuts";
   import {
     lockoutStart, lockoutLabel, placeRaider, rosterDrafts, teamWithPlayer, teamDates, publicationNights, rosterGroups, availableRaiders, type RosterView,
+    raiderCategories, categoryFor, groupAvailableRaiders, type RaiderCategory,
     type RaidAssignment, type RaidTeam, type RaidPlan, type RaidGroup,
   } from "../../lib/raidLockouts";
   import { getForeverRaidBuffCoverage } from "../../lib/foreverRaidBuffs";
@@ -233,7 +235,7 @@ import Layout from "../../layouts/Layout.astro";
   const publishDiscordButton = planner?.querySelector<HTMLButtonElement>("[data-publish-discord]");
 
   let roster: RosterMember[] = [];
-  let plan: RaidPlan = { teams: [], lockouts: {}, postOuts: [], ignoredPosts: [] };
+  let plan: RaidPlan = { playerCategories: {}, teams: [], lockouts: {}, postOuts: [], ignoredPosts: [] };
   let drafts = rosterDrafts(plan);
   const agenda = planner?.querySelector<HTMLElement>("[data-raid-agenda]");
   let nights = upcomingRaids(new Date(), 2);
@@ -580,6 +582,82 @@ import Layout from "../../layouts/Layout.astro";
     return icon;
   };
 
+  const collapsedCategories = new Set<RaiderCategory>();
+  const createCategoryPicker = (member: RosterMember, inPool: boolean) => {
+    const select = document.createElement("select");
+    select.dataset.categoryPlayer = member.slug;
+    select.setAttribute("aria-label", "Raider category for " + member.name);
+    for (const category of raiderCategories) select.add(new Option(category.label, category.id));
+    select.value = categoryFor(plan, member.slug);
+    select.title = "Change category for " + member.name + " across all raid nights";
+    select.addEventListener("change", () => {
+      if (saving) {
+        select.value = categoryFor(plan, member.slug);
+        return;
+      }
+      const category = select.value as RaiderCategory;
+      if (category === "unknown") delete plan.playerCategories[member.slug];
+      else plan.playerCategories[member.slug] = category;
+      collapsedCategories.delete(category);
+      markDirty();
+      if (inPool) {
+        renderPool();
+        poolList?.querySelector<HTMLSelectElement>(`[data-category-player="${CSS.escape(member.slug)}"]`)?.focus({ preventScroll: true });
+      }
+    });
+    return select;
+  };
+
+  const createPoolPlayer = (member: RosterMember) => {
+    const card = document.createElement("button");
+    const name = document.createElement("strong");
+    const role = getPreferredRaidRole(member);
+    const roleLabel = role ?? "Role unknown";
+    const levelLabel = member.level === null ? "" : `Level ${member.level} `;
+    const description = `${member.name} · ${levelLabel}${member.className} · ${roleLabel}`;
+    card.type = "button";
+    card.className = "raid-frame-pool-row";
+    card.draggable = true;
+    card.style.setProperty("--class-color", classColors[member.className] ?? "#7c8cff");
+    card.title = description;
+    card.setAttribute("aria-label", description);
+    const isSelected = selectedPoolSlug === member.slug;
+    card.classList.toggle("is-selected", isSelected);
+    card.setAttribute("aria-pressed", String(isSelected));
+    name.textContent = member.name;
+    card.append(name);
+    card.append(createPoolRoleIcon(role));
+    card.addEventListener("click", (event) => {
+      if (event.detail > 1) return;
+      // Keep the same card in the DOM so the browser can recognize a double-click.
+      const previous = poolList?.querySelector(".is-selected");
+      previous?.classList.remove("is-selected");
+      previous?.setAttribute("aria-pressed", "false");
+      const select = selectedPoolSlug !== member.slug;
+      selectedPoolSlug = select ? member.slug : "";
+      card.classList.toggle("is-selected", select);
+      card.setAttribute("aria-pressed", String(select));
+      selectedAssignmentSlug = "";
+      renderBoard();
+      renderInspector();
+    });
+    card.addEventListener("dblclick", () => addToFirstOpenSlot(member.slug));
+    card.addEventListener("dragstart", (event) => {
+      event.dataTransfer?.setData("text/plain", member.slug);
+      draggedFrom = undefined;
+      draggedSlug = member.slug;
+      card.classList.add("is-dragging");
+    });
+    card.addEventListener("dragend", () => { draggedSlug = ""; card.classList.remove("is-dragging"); });
+    const player = document.createElement("div");
+    player.className = "raid-pool-player";
+    const menu = document.createElement("div");
+    menu.className = "raid-category-menu";
+    menu.append(createCategoryPicker(member, true));
+    player.append(card, menu);
+    return player;
+  };
+
   const renderPool = () => {
     if (!poolList) return;
     poolList.replaceChildren();
@@ -591,48 +669,25 @@ import Layout from "../../layouts/Layout.astro";
     if (!visible.some(member => member.slug === selectedPoolSlug)) selectedPoolSlug = "";
     setText("[data-visible-pool-count]", visible.length + " available · " + dayLabel(activeDate));
 
-    for (const member of visible) {
-      const card = document.createElement("button");
-      const name = document.createElement("strong");
-      const role = getPreferredRaidRole(member);
-      const roleLabel = role ?? "Role unknown";
-      const levelLabel = member.level === null ? "" : `Level ${member.level} `;
-      const description = `${member.name} · ${levelLabel}${member.className} · ${roleLabel}`;
-      card.type = "button";
-      card.className = "raid-frame-pool-row";
-      card.draggable = true;
-      card.style.setProperty("--class-color", classColors[member.className] ?? "#7c8cff");
-      card.title = description;
-      card.setAttribute("aria-label", description);
-      const isSelected = selectedPoolSlug === member.slug;
-      card.classList.toggle("is-selected", isSelected);
-      card.setAttribute("aria-pressed", String(isSelected));
-      name.textContent = member.name;
-      card.append(name);
-      card.append(createPoolRoleIcon(role));
-      card.addEventListener("click", (event) => {
-        if (event.detail > 1) return;
-        // Keep the same card in the DOM so the browser can recognize a double-click.
-        const previous = poolList.querySelector(".is-selected");
-        previous?.classList.remove("is-selected");
-        previous?.setAttribute("aria-pressed", "false");
-        const select = selectedPoolSlug !== member.slug;
-        selectedPoolSlug = select ? member.slug : "";
-        card.classList.toggle("is-selected", select);
-        card.setAttribute("aria-pressed", String(select));
-        selectedAssignmentSlug = "";
-        renderBoard();
-        renderInspector();
+    for (const group of groupAvailableRaiders(plan, visible)) {
+      const section = document.createElement("details");
+      section.className = "raid-pool-category";
+      section.dataset.category = group.id;
+      section.open = !!query || selectedRole !== "all" || !collapsedCategories.has(group.id);
+      section.addEventListener("toggle", () => {
+        if (!section.isConnected || query || selectedRole !== "all") return;
+        if (section.open) collapsedCategories.delete(group.id);
+        else collapsedCategories.add(group.id);
       });
-      card.addEventListener("dblclick", () => addToFirstOpenSlot(member.slug));
-      card.addEventListener("dragstart", (event) => {
-        event.dataTransfer?.setData("text/plain", member.slug);
-        draggedFrom = undefined;
-        draggedSlug = member.slug;
-        card.classList.add("is-dragging");
-      });
-      card.addEventListener("dragend", () => { draggedSlug = ""; card.classList.remove("is-dragging"); });
-      poolList.append(card);
+      const summary = document.createElement("summary");
+      const count = document.createElement("span");
+      count.textContent = String(group.members.length);
+      summary.append(group.heading, count);
+      const players = document.createElement("div");
+      players.className = "raid-category-players";
+      players.append(...group.members.map(createPoolPlayer));
+      section.append(summary, players);
+      poolList.append(section);
     }
     if (poolEmpty) {
       poolEmpty.hidden = visible.length > 0;
@@ -1231,7 +1286,7 @@ import Layout from "../../layouts/Layout.astro";
     if (!team || !assignment || !member) {
       const note = document.createElement("p");
       note.className = "info-note";
-      note.textContent = "Select a name in the raid frame to edit its role, specialization, off-spec readiness, or group.";
+      note.textContent = "Select a name in the raid frame to edit the player’s category, role, specialization, off-spec readiness, or group.";
       inspector.append(note);
       return;
     }
@@ -1268,6 +1323,10 @@ import Layout from "../../layouts/Layout.astro";
         assignment.raidGroup = group;
       }
     });
+    const category = document.createElement("label");
+    category.className = "field";
+    category.append("Raider category · All nights", createCategoryPicker(member, false));
+    controls.append(category);
     const capabilities = document.createElement("div");
     capabilities.className = "raid-member-capabilities";
     const addCheck = (labelText: string, checked: boolean, enabled: boolean, onChange: (checked: boolean) => void) => {
@@ -1538,6 +1597,7 @@ import Layout from "../../layouts/Layout.astro";
       version = plannerResult.version;
       updatedAt = plannerResult.updatedAt;
       roster = rosterResult.members.sort((left, right) => left.name.localeCompare(right.name));
+      plan.playerCategories ??= {};
       plan.lockouts ??= {};
       drafts = rosterDrafts(plan);
       nights = upcomingRaids(new Date(), 2);

@@ -7166,14 +7166,92 @@ section:nth-child(3) > .raid-week-heading {
   opacity: 0.55;
 }
 
+.raid-category-help {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
 .raid-frame-pool-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+  gap: 10px;
+}
+
+.raid-pool-category {
+  --category-color: #b4c1db;
+  min-width: 0;
+  border-top: 1px solid #303c56;
+}
+
+.raid-pool-category[data-category="main"] { --category-color: #ffda83; }
+.raid-pool-category[data-category="backup"] { --category-color: #92cbff; }
+
+.raid-pool-category summary {
+  padding: 6px 0;
+  color: var(--category-color);
+  font-weight: 700;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.raid-pool-category summary span {
+  display: inline-block;
+  min-width: 1.6rem;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+.raid-category-players {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
   gap: 5px;
 }
 
 .raid-frame-pool-list:empty {
   display: none;
+}
+
+.raid-pool-player {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px;
+}
+
+.raid-category-menu {
+  display: grid;
+  place-items: center;
+  position: relative;
+  color: var(--category-color);
+  background: #1b2539;
+  border: 1px solid #34415c;
+  border-left: none;
+}
+
+.raid-category-menu::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.raid-category-menu:hover, .raid-category-menu:focus-within {
+  background: #334667;
+  outline: 1px solid currentColor;
+}
+
+.raid-category-menu select {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
 }
 
 .raid-frame-pool-row {
@@ -7205,11 +7283,12 @@ section:nth-child(3) > .raid-week-heading {
 
 .raid-frame-pool-row strong {
   margin-inline-end: auto;
-  overflow: hidden;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
   color: var(--class-color);
   font-size: 0.86rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.25;
 }
 
 .raid-frame-pool-role {
@@ -7616,7 +7695,7 @@ section:nth-child(3) > .raid-week-heading {
 
 .raid-member-inspector-controls {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -7807,7 +7886,7 @@ section:nth-child(3) > .raid-week-heading {
 }
 
 @media (max-width: 420px) {
-  .raid-frame-pool-list {
+  .raid-category-players {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
