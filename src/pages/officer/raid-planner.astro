@@ -10,7 +10,7 @@ import Layout from "../../layouts/Layout.astro";
         <div>
           <p class="eyebrow">Officer · Raid Operations</p>
           <h1>Raid Team Planner</h1>
-          <p>Lockouts reset Tuesday. Changes carry forward until another roster is planned.</p>
+          <p>One team per Tuesday lockout. Rosters carry forward until changed.</p>
         </div>
         <div class="raid-planner-save-cluster">
           <span class="raid-planner-save-status" data-plan-status aria-live="polite">Loading saved plan…</span>
@@ -21,13 +21,10 @@ import Layout from "../../layouts/Layout.astro";
 
       <section class="panel raid-agenda" data-raid-agenda hidden aria-labelledby="upcoming-title">
         <header>
-          <h2 id="upcoming-title">Upcoming raids</h2>
+          <h2 id="upcoming-title" tabindex="-1">Upcoming raids</h2>
           <span>8–11 PM Pacific</span>
         </header>
-        <div class="raid-agenda-grid raid-agenda-labels" aria-hidden="true">
-          <span>Raid night</span><span>Team</span><span>Available</span><span>Posted out</span><span>Needed</span>
-        </div>
-        <div data-raid-nights></div>
+        <div class="raid-agenda-weeks" data-raid-nights></div>
         <details class="raid-post-tools">
           <summary>Manage post-outs <span data-review-count></span></summary>
           <div class="raid-post-content">
@@ -85,8 +82,6 @@ import Layout from "../../layouts/Layout.astro";
           <p class="raid-player-pool-empty" data-player-pool-empty hidden></p>
 
         </section>
-        <div class="raid-lockout-note" data-lockout-note aria-live="polite"></div>
-        <nav class="raid-team-switcher" data-team-switcher aria-label="Raid team"></nav>
         <div class="raid-frame-main">
           <div class="raid-frame-boards" data-raid-frame-board></div>
           <div class="raid-frame-lower-grid">
@@ -108,6 +103,7 @@ import Layout from "../../layouts/Layout.astro";
       </dialog>
 
       <section class="panel raid-discord-panel" data-discord-panel hidden aria-label="Discord raid confirmations">
+        <p class="info-note" data-publish-range></p>
         <div class="raid-discord-actions">
           <button class="filter-button is-subtle" type="button" data-refresh-discord disabled>Refresh confirmations</button>
           <button class="filter-button is-subtle" type="button" data-test-discord disabled>Update test posts in #testest</button>
@@ -126,10 +122,10 @@ import Layout from "../../layouts/Layout.astro";
 <script>
   import {
     resolvePostOuts, type DiscordPost, nightCoverage, pacificToday, parsePostOuts, postOutRange,
-    upcomingRaids, teamsByNextRaid, raidSchedules, type PostOut, type RaidTeamId as TeamId,
+    upcomingRaids, raidSchedules, type PostOut, type RaidTeamId as TeamId,
   } from "../../lib/raidPostOuts";
   import {
-    lockoutStart, lockoutLabel, placeRaider, rosterDrafts, teamWithPlayer, teamDates,
+    lockoutStart, lockoutLabel, placeRaider, rosterDrafts, teamWithPlayer, teamDates, raidColumns, rosterViews, type RosterView,
     type RaidAssignment, type RaidTeam, type RaidPlan, type RaidGroup,
   } from "../../lib/raidLockouts";
   import { getForeverRaidBuffCoverage } from "../../lib/foreverRaidBuffs";
@@ -214,7 +210,6 @@ import Layout from "../../layouts/Layout.astro";
   const planner = document.querySelector<HTMLElement>("[data-raid-planner]");
   const workspace = planner?.querySelector<HTMLElement>("[data-planner-workspace]");
   const loading = planner?.querySelector<HTMLElement>("[data-planner-loading]");
-  const teamSwitcher = planner?.querySelector<HTMLElement>("[data-team-switcher]");
   const board = planner?.querySelector<HTMLElement>("[data-raid-frame-board]");
   const inspector = planner?.querySelector<HTMLElement>("[data-member-inspector]");
   const buffPanel = planner?.querySelector<HTMLElement>("[data-buff-panel]");
@@ -237,18 +232,28 @@ import Layout from "../../layouts/Layout.astro";
   let plan: RaidPlan = { teams: [], lockouts: {}, postOuts: [], ignoredPosts: [] };
   let drafts = rosterDrafts(plan);
   const agenda = planner?.querySelector<HTMLElement>("[data-raid-agenda]");
-  let nights = upcomingRaids();
+  let nights = upcomingRaids(new Date(), 2);
   let reviewDay = pacificToday();
-  const selectedNights = new Map<TeamId, string>();
-  const selectedDate = (id: TeamId) => selectedNights.get(id) ?? nights.find(night => night.teamId === id)!.date;
-  const nightFor = (team: RaidTeam) => selectedDate(team.id);
-  const weekOf = (team: RaidTeam) => lockoutStart(nightFor(team));
-  const shownTeam = (id: TeamId) => drafts.at({ teamId: id, date: selectedDate(id) });
-  const shownTeams = () => plan.teams.map(team => shownTeam(team.id));
+  const selectedNights = new Set<string>();
+  let activeDate = nights[0].date;
+  const views = () => rosterViews(nights, selectedNights, drafts);
+  const viewFor = (date: string) => views().find(view => view.dates.some(night => night.date === date))!;
+  const activeView = () => viewFor(activeDate);
+  const activeColumn = () => {
+    const index = activeView().column;
+    return views().filter(view => view.column === index);
+  };
+  const chooseDate = (date: string) => {
+    const view = viewFor(date);
+    for (const night of view.dates) selectedNights.delete(night.date);
+    selectedNights.add(date);
+    if (activeDate !== date) selectedAssignmentSlug = "";
+    activeDate = date;
+  };
   const upcomingPlayers = () => [...new Set(nights.flatMap(night =>
     drafts.at(night).assignments.map(player => player.characterSlug)))];
-  const activeWeek = () => drafts.week(lockoutStart(selectedDate(activeTeamId)));
-  const coverageFor = (team: RaidTeam) => nightCoverage(team.assignments, synced.entries, nightFor(team));
+  const activeWeek = () => drafts.week(lockoutStart(activeDate));
+  const coverageFor = (view: RosterView) => nightCoverage(view.team.assignments, synced.entries, view.date);
   const dayLabel = (date: string) => new Date(date).toLocaleDateString("en-US", {
     weekday: "short", month: "short", day: "numeric", timeZone: "UTC",
   });
@@ -259,7 +264,7 @@ import Layout from "../../layouts/Layout.astro";
   let loaded = false;
   let loadInFlight = false;
   let draggedSlug = "";
-  let draggedFrom: RaidTeam | undefined;
+  let draggedFrom: RosterView | undefined;
   let selectedPoolSlug = "";
   let selectedAssignmentSlug = "";
   let statusMessage = "";
@@ -272,13 +277,11 @@ import Layout from "../../layouts/Layout.astro";
   let discordStale = false;
   let discordUnmatchedReactors: DiscordStatusResponse["unmatchedReactors"] = [];
   const discordConfirmations = new Map<string, DiscordConfirmation>();
-  let activeTeamId: TeamId = nights[0].teamId;
 
   const setText = (selector: string, value: string | number) => {
     const element = planner?.querySelector<HTMLElement>(selector);
     if (element) element.textContent = String(value);
   };
-  const getActiveTeam = () => shownTeam(activeTeamId);
   const inTeam = (team: RaidTeam, slug: string) => team.assignments.find(entry => entry.characterSlug === slug);
   const getMember = (slug: string) => roster.find(member => member.slug === slug);
   const canonicalSpecialization = (value: string) => specializationAliases[value] ?? value;
@@ -344,7 +347,9 @@ import Layout from "../../layouts/Layout.astro";
   const renderDiscordPanel = () => {
     if (!discordPanel) return;
     discordPanel.hidden = !loaded;
-    const assignments = loaded ? shownTeams().flatMap(team => team.assignments) : [];
+    const publishing = loaded ? activeColumn() : [];
+    const assignments = publishing.flatMap(view => view.team.assignments);
+    setText("[data-publish-range]", "Publish these rosters · " + publishing.map(view => view.team.name + " " + teamDates(view.lockout, view.team.id).map(dayLabel).join(" & ")).join("   /   "));
 
     if (refreshDiscordButton) refreshDiscordButton.disabled = !loaded || discordLoading || discordPublishing || !discordConfigured;
     if (testDiscordButton) {
@@ -382,8 +387,8 @@ import Layout from "../../layouts/Layout.astro";
     }
   };
 
-  const markDirty = (team?: RaidTeam) => {
-    if (team) drafts.commit(weekOf(team));
+  const markDirty = (view?: RosterView) => {
+    if (view) drafts.commit(view.lockout);
     statusMessage = "";
     dirty = true;
     updateStatus();
@@ -461,14 +466,15 @@ import Layout from "../../layouts/Layout.astro";
   });
 
   const moveToGroup = async (
-    slug: string, target: RaidTeam, group: RaidGroup, from?: RaidTeam, replaced?: RaidAssignment,
+    slug: string, destination: RosterView, group: RaidGroup, origin?: RosterView, replaced?: RaidAssignment,
   ) => {
+    const { team: target, lockout: start } = destination;
+    const from = origin?.team;
     const member = getMember(slug);
     if (saving || !member || target.locked || (!from && member.level !== levelCap)) return;
-    const start = weekOf(target);
     const teams = drafts.week(start);
     const prior = teamWithPlayer(teams, slug);
-    const different = from && weekOf(from) !== start;
+    const different = origin && origin.lockout !== start;
     const source = from && inTeam(from, slug);
     if (from && !source) return;
     if (prior && prior !== from && prior === target) {
@@ -490,9 +496,9 @@ import Layout from "../../layouts/Layout.astro";
         : "Add " + member.name;
       const changes = [target.name + " · Lockout " + lockoutLabel(start)];
       if (prior) changes.push("This frees their spot on " + prior.name + " in that lockout.");
-      if (different) changes.push(from.name + " for " + lockoutLabel(weekOf(from)) + " stays unchanged.");
+      if (different) changes.push(origin.team.name + " for " + lockoutLabel(origin.lockout) + " stays unchanged.");
       if (!await confirmTransfer(action + "?", changes, replaced ? "Replace player" : "Add player")) return;
-      if (!loaded || saving || shownTeam(target.id) !== target || (from && shownTeam(from.id) !== from)) return;
+      if (!loaded || saving || viewFor(destination.date).team !== target || (origin && viewFor(origin.date).team !== from)) return;
     }
     const error = placeRaider(teams, target.id, source ?? {
       characterSlug: slug,
@@ -501,30 +507,32 @@ import Layout from "../../layouts/Layout.astro";
       offspecTank: false, offspecHealer: false, raidGroup: group,
     }, group, { replace: replaced?.characterSlug, swap });
     if (error) { window.alert(error); return; }
-    if (different && weekOf(from) > start) plan.lockouts[weekOf(from)] = drafts.week(weekOf(from));
-    activeTeamId = target.id;
+    if (different && origin.lockout > start) plan.lockouts[origin.lockout] = drafts.week(origin.lockout);
+    activeDate = destination.date;
     selectedPoolSlug = "";
     selectedAssignmentSlug = slug;
-    markDirty(target);
+    markDirty(destination);
     render();
   };
 
   const addToFirstOpenSlot = (slug: string) => {
-    const team = getActiveTeam();
-    const group = firstOpenGroup(team);
-    if (group) moveToGroup(slug, team, group);
+    const view = activeView();
+    const group = firstOpenGroup(view.team);
+    if (group) moveToGroup(slug, view, group);
   };
 
-  const removeAssignment = (team: RaidTeam, slug: string) => {
+  const removeAssignment = (view: RosterView, slug: string) => {
+    const { team } = view;
     if (saving || team.locked) return;
-    activeTeamId = team.id;
+    activeDate = view.date;
     team.assignments = team.assignments.filter(entry => entry.characterSlug !== slug);
     selectedAssignmentSlug = "";
-    markDirty(team);
+    markDirty(view);
     render();
   };
 
-  const autoArrange = (team: RaidTeam) => {
+  const autoArrange = (view: RosterView) => {
+    const { team } = view;
     if (saving || team.locked) return;
     const candidates = team.assignments.flatMap((assignment) => {
       const member = getMember(assignment.characterSlug);
@@ -546,32 +554,9 @@ import Layout from "../../layouts/Layout.astro";
       if (!group) continue;
       assignment.raidGroup = group;
     }
-    markDirty(team);
+    markDirty(view);
     statusMessage = "Groups balanced across the 20-player raid. Save plan to keep this change.";
     render();
-  };
-
-  const selectTeam = (teamId: TeamId) => {
-    activeTeamId = teamId;
-    selectedAssignmentSlug = "";
-    selectedPoolSlug = "";
-    render();
-  };
-
-  const renderTeamSwitcher = (teams: RaidTeam[]) => {
-    if (!teamSwitcher) return;
-    teamSwitcher.replaceChildren();
-    for (const team of teams) {
-      const { tanks, healers, available } = coverageFor(team);
-      const button = createButton("", `raid-team-switch ${team.id === activeTeamId ? "is-active" : ""}`, () => selectTeam(team.id));
-      const name = document.createElement("strong");
-      const summary = document.createElement("span");
-      name.textContent = team.name;
-      summary.textContent = `${dayLabel(nightFor(team))} · ${available.length}/20 · ${tanks}T · ${healers}H`;
-      button.append(name, summary);
-      button.setAttribute("aria-pressed", String(team.id === activeTeamId));
-      teamSwitcher.append(button);
-    }
   };
 
   const createPoolRoleIcon = (role: RaidRole | null) => {
@@ -603,7 +588,7 @@ import Layout from "../../layouts/Layout.astro";
     const visible = matches.filter(member => !assigned.has(member.slug));
     const unavailable = isSearching ? matches.filter(member => assigned.has(member.slug)) : [];
     if (!visible.some(member => member.slug === selectedPoolSlug)) selectedPoolSlug = "";
-    setText("[data-visible-pool-count]", visible.length + " available · " + lockoutLabel(weekOf(getActiveTeam())));
+    setText("[data-visible-pool-count]", visible.length + " available · " + activeView().team.name + " · " + dayLabel(activeDate));
 
     const addHeading = (text: string) => {
       const heading = document.createElement("div");
@@ -679,7 +664,10 @@ import Layout from "../../layouts/Layout.astro";
   const createRoleMetric = (label: string, value: number, target: number) => {
     const item = document.createElement("span");
     item.className = `raid-frame-role-count ${value >= target ? "is-ready" : "is-short"}`;
-    item.textContent = `${value}/${target} ${label}`;
+    item.title = `${value}/${target} ${label}`;
+    item.setAttribute("aria-label", item.title);
+    const short = label === "available" ? "ready" : label === "tanks" ? "T" : label === "healers" ? "H" : label;
+    item.textContent = `${value}/${target} ${short}`;
     return item;
   };
 
@@ -701,7 +689,7 @@ import Layout from "../../layouts/Layout.astro";
       plan.postOuts = merged;
       const affected = nights.find(night => entries.some(entry =>
         entry.date === night.date && inTeam(drafts.at(night), entry.characterSlug)));
-      if (affected) selectedNights.set(affected.teamId, affected.date);
+      if (affected) chooseDate(affected.date);
       markDirty();
       render();
     }
@@ -824,10 +812,8 @@ import Layout from "../../layouts/Layout.astro";
     render();
   };
 
-  const selectNight = (team: RaidTeam, date: string) => {
-    selectedNights.set(team.id, date);
-    if (activeTeamId !== team.id || !inTeam(team, selectedAssignmentSlug)) selectedAssignmentSlug = "";
-    activeTeamId = team.id;
+  const selectNight = (date: string) => {
+    chooseDate(date);
     const start = rangeForm?.querySelector<HTMLInputElement>('[name="start"]');
     const end = rangeForm?.querySelector<HTMLInputElement>('[name="end"]');
     if (start && end) { start.value = date; end.value = ""; }
@@ -846,7 +832,7 @@ import Layout from "../../layouts/Layout.astro";
   const expandedOuts = new Set<string>();
   const renderNight = (team: RaidTeam, date: string, index: number) => {
     const { out, available, tanks, healers, dps } = nightCoverage(team.assignments, synced.entries, date);
-    const selected = team.id === activeTeamId && date === nightFor(team);
+    const selected = date === activeDate;
     const row = document.createElement("div");
     row.className = "raid-agenda-grid raid-night";
     row.classList.toggle("is-selected", selected);
@@ -858,7 +844,13 @@ import Layout from "../../layouts/Layout.astro";
       row.append(span);
       return span;
     };
-    const day = createButton(dayLabel(date), "raid-night-day", () => selectNight(team, date));
+    const day = createButton(dayLabel(date), "raid-night-day", () => {
+      selectNight(date);
+      const active = board?.querySelector<HTMLElement>(".raid-frame-board.is-active");
+      active?.scrollIntoView({ block: "start" });
+      active?.querySelector<HTMLButtonElement>('[data-board-date][aria-pressed="true"]')?.focus({ preventScroll: true });
+    });
+    day.title = "View " + team.name + " · " + dayLabel(date);
     day.setAttribute("aria-pressed", String(selected));
     row.append(day);
     if (index === 0) {
@@ -870,13 +862,14 @@ import Layout from "../../layouts/Layout.astro";
       row.classList.add("is-reset");
       const label = document.createElement("small");
       label.className = "raid-reset";
-      label.textContent = "After reset";
+      label.textContent = "Reset";
+      label.title = "First raid after Tuesday reset";
       day.append(label);
     }
     cell("raid-night-team", team.name);
     const count = cell("raid-night-count", available.length + " / 20");
     const names = out.map(player => playerName(player.characterSlug)).join(", ");
-    const crowded = out.length > 2;
+    const crowded = out.length > 1;
     const absent = cell("raid-night-absent" + (out.length ? " has-outs" : ""), crowded ? "" : names || "—");
     const needs = [
       tanks < 2 && (2 - tanks) + (tanks === 1 ? " tank" : " tanks"),
@@ -915,6 +908,15 @@ import Layout from "../../layouts/Layout.astro";
     return row;
   };
 
+  const columnHeading = (first: string, detail: string) => {
+    const heading = document.createElement("h3");
+    heading.className = "raid-week-heading";
+    const note = document.createElement("span");
+    note.textContent = detail;
+    heading.append(lockoutLabel(first), note);
+    return heading;
+  };
+
   const renderAgenda = () => {
     if (!agenda) return;
     agenda.hidden = false;
@@ -922,7 +924,25 @@ import Layout from "../../layouts/Layout.astro";
     const list = agenda.querySelector<HTMLElement>("[data-raid-nights]")!;
     const focused = document.activeElement?.closest<HTMLElement>(".raid-night")?.dataset.date;
     const wasToggle = document.activeElement?.classList.contains("raid-night-toggle");
-    list.replaceChildren(...nights.map((night, index) => renderNight(drafts.at(night), night.date, index)));
+    list.replaceChildren(...raidColumns(nights).map((column, index) => {
+      const section = document.createElement("section");
+      const labels = document.createElement("div");
+      labels.className = "raid-agenda-grid raid-agenda-labels";
+      labels.setAttribute("aria-hidden", "true");
+      for (const label of ["Raid night", "Team", "Ready", "Posted out", "Needed"]) {
+        const cell = document.createElement("span");
+        cell.textContent = label;
+        labels.append(cell);
+      }
+      const short = column.filter(night => {
+        const { available, tanks, healers, dps } = nightCoverage(drafts.at(night).assignments, synced.entries, night.date);
+        return available.length < 20 || tanks < 2 || healers < 4 || dps < 14;
+      }).length;
+      const detail = short ? short + (short === 1 ? " night needs coverage" : " nights need coverage") : "All nights covered";
+      section.append(columnHeading(column[0].date, detail), labels,
+        ...column.map((night, offset) => renderNight(drafts.at(night), night.date, index * 4 + offset)));
+      return section;
+    }));
     if (focused) {
       const row = list.querySelector<HTMLElement>(`[data-date="${focused}"]`);
       const target = (wasToggle && row?.querySelector<HTMLButtonElement>(".raid-night-toggle")) ||
@@ -940,7 +960,7 @@ import Layout from "../../layouts/Layout.astro";
     }
     for (const field of rangeForm?.querySelectorAll<HTMLInputElement>('input[type="date"]') ?? []) {
       field.min = nights[0].date;
-      if (field.value < field.min) field.value = field.name === "start" ? nightFor(getActiveTeam()) : "";
+      if (field.value < field.min) field.value = field.name === "start" ? activeDate : "";
     }
     const outs = agenda.querySelector<HTMLElement>("[data-upcoming-outs]")!;
     outs.replaceChildren();
@@ -958,7 +978,7 @@ import Layout from "../../layouts/Layout.astro";
   // Advance a tab left open overnight even if Discord is unavailable.
   const refreshAgenda = () => {
     if (!loaded || document.hidden) return;
-    const next = upcomingRaids();
+    const next = upcomingRaids(new Date(), 2);
     if (next[0].date === nights[0].date) {
       if (reviewDay !== pacificToday()) render();
       return;
@@ -971,20 +991,21 @@ import Layout from "../../layouts/Layout.astro";
     selectedPoolSlug = "";
     draggedFrom = undefined;
     draggedSlug = "";
-    activeTeamId = nights[0].teamId;
+    activeDate = nights[0].date;
     render();
   };
 
-  const renderSlot = (team: RaidTeam, group: RaidGroup, assignment?: RaidAssignment, out = false) => {
+  const renderSlot = (view: RosterView, group: RaidGroup, assignment?: RaidAssignment, out = false) => {
+    const { team } = view;
     if (!assignment) {
       const empty = document.createElement("button");
       empty.type = "button";
       empty.className = `raid-frame-slot is-empty ${selectedPoolSlug ? "is-armed" : ""}`;
       empty.textContent = selectedPoolSlug ? `Place ${getMember(selectedPoolSlug)?.name ?? "player"}` : "Empty raid slot";
       empty.disabled = team.locked;
-      empty.addEventListener("click", () => { if (selectedPoolSlug) moveToGroup(selectedPoolSlug, team, group); });
+      empty.addEventListener("click", () => { if (selectedPoolSlug) moveToGroup(selectedPoolSlug, view, group); });
       empty.addEventListener("dragover", (event) => { if (!team.locked && draggedSlug) event.preventDefault(); });
-      empty.addEventListener("drop", (event) => { event.preventDefault(); event.stopPropagation(); if (draggedSlug) moveToGroup(draggedSlug, team, group, draggedFrom); });
+      empty.addEventListener("drop", (event) => { event.preventDefault(); event.stopPropagation(); if (draggedSlug) moveToGroup(draggedSlug, view, group, draggedFrom); });
       return empty;
     }
 
@@ -998,7 +1019,7 @@ import Layout from "../../layouts/Layout.astro";
     const role = document.createElement("span");
     const offspec = document.createElement("span");
     const remove = document.createElement("button");
-    row.className = `raid-frame-slot is-filled ${activeTeamId === team.id && selectedAssignmentSlug === assignment.characterSlug ? "is-selected" : ""}`;
+    row.className = `raid-frame-slot is-filled ${activeDate === view.date && selectedAssignmentSlug === assignment.characterSlug ? "is-selected" : ""}`;
     row.draggable = !team.locked;
     row.style.setProperty("--class-color", classColors[member?.className ?? ""] ?? "#7c8cff");
     select.type = "button";
@@ -1013,11 +1034,11 @@ import Layout from "../../layouts/Layout.astro";
       const flag = document.createElement("span");
       flag.className = "raid-post-flag";
       flag.textContent = "!";
-      flag.title = "Posted out · " + dayLabel(nightFor(team));
+      flag.title = "Posted out · " + dayLabel(view.date);
       flag.setAttribute("role", "img");
       flag.setAttribute("aria-label", flag.title);
       identity.append(flag);
-    } else if (confirmation && confirmation.teamId === team.id && (!confirmation.lockout || confirmation.lockout === weekOf(team))) {
+    } else if (confirmation && confirmation.teamId === team.id && (confirmation.lockout ? confirmation.lockout === view.lockout : view.column === 0)) {
       const confirmationBadge = document.createElement("span");
       confirmationBadge.className = `raid-discord-confirmation ${discordStale ? "is-stale" : "is-confirmed"}`;
       confirmationBadge.textContent = "✓";
@@ -1042,7 +1063,7 @@ import Layout from "../../layouts/Layout.astro";
     if (out) {
       row.classList.add("is-out");
       level.textContent = "OUT";
-      level.title = "Posted out for " + dayLabel(nightFor(team));
+      level.title = "Posted out for " + dayLabel(view.date);
     }
     role.className = `raid-frame-slot-role is-${assignment.assignedRole.toLocaleLowerCase().replaceAll(" ", "-")}`;
     role.textContent = roleAbbreviations[assignment.assignedRole];
@@ -1051,8 +1072,8 @@ import Layout from "../../layouts/Layout.astro";
     offspec.textContent = [assignment.offspecTank ? "T-OS" : "", assignment.offspecHealer ? "H-OS" : ""].filter(Boolean).join(" ");
     select.append(marker, identity, level, role, offspec);
     select.addEventListener("click", () => {
-      selectedAssignmentSlug = activeTeamId === team.id && selectedAssignmentSlug === assignment.characterSlug ? "" : assignment.characterSlug;
-      activeTeamId = team.id;
+      selectedAssignmentSlug = activeDate === view.date && selectedAssignmentSlug === assignment.characterSlug ? "" : assignment.characterSlug;
+      activeDate = view.date;
       selectedPoolSlug = "";
       render();
     });
@@ -1061,10 +1082,10 @@ import Layout from "../../layouts/Layout.astro";
     remove.textContent = "×";
     remove.title = `Remove ${member?.name ?? assignment.characterSlug}`;
     remove.disabled = team.locked;
-    remove.addEventListener("click", () => removeAssignment(team, assignment.characterSlug));
+    remove.addEventListener("click", () => removeAssignment(view, assignment.characterSlug));
     row.addEventListener("dragstart", (event) => {
       if (team.locked) return;
-      draggedFrom = team;
+      draggedFrom = view;
       draggedSlug = assignment.characterSlug;
       event.dataTransfer?.setData("text/plain", assignment.characterSlug);
       if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
@@ -1073,7 +1094,7 @@ import Layout from "../../layouts/Layout.astro";
     row.addEventListener("dragend", () => { draggedSlug = ""; draggedFrom = undefined; row.classList.remove("is-dragging"); });
     row.addEventListener("dragover", (event) => {
       if (!draggedSlug || draggedSlug === assignment.characterSlug || team.locked) return;
-      if (draggedFrom?.locked) return;
+      if (draggedFrom?.team.locked) return;
       event.preventDefault();
       event.stopPropagation();
       if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
@@ -1087,13 +1108,14 @@ import Layout from "../../layouts/Layout.astro";
       event.preventDefault();
       event.stopPropagation();
       row.classList.remove("is-drop-target");
-      if (draggedSlug) moveToGroup(draggedSlug, team, group, draggedFrom, assignment);
+      if (draggedSlug) moveToGroup(draggedSlug, view, group, draggedFrom, assignment);
     });
     row.append(select, remove);
     return row;
   };
 
-  const createRaidTeamBoard = (team: RaidTeam) => {
+  const createRaidTeamBoard = (view: RosterView) => {
+    const { team } = view;
     const boardCard = document.createElement("section");
     const header = document.createElement("header");
     const titleWrap = document.createElement("div");
@@ -1102,44 +1124,49 @@ import Layout from "../../layouts/Layout.astro";
     const actions = document.createElement("div");
     const readiness = document.createElement("div");
     const groups = document.createElement("div");
-    boardCard.className = `panel raid-frame-board ${team.id === activeTeamId ? "is-active" : ""}`;
+    boardCard.className = `panel raid-frame-board ${activeDate === view.date ? "is-active" : ""}`;
+    boardCard.setAttribute("aria-label", team.name + " · " + dayLabel(view.date));
     header.className = "raid-frame-board-header";
     titleWrap.className = "raid-frame-board-title";
     eyebrow.className = "eyebrow";
-    eyebrow.textContent = (team.id === nights[0].teamId ? "Up next · " : "") + raidSchedules[team.id].label;
+    eyebrow.textContent = (view.dates[0].date === nights[0].date ? "Up next · " : "") + raidSchedules[team.id].label;
     const period = document.createElement("span");
     period.className = "raid-lockout-range";
-    period.textContent = "Lockout · " + lockoutLabel(weekOf(team));
+    period.textContent = "Lockout · " + lockoutLabel(view.lockout);
+    if (view.dates.some(night => lockoutStart(night.date) !== view.lockout)) {
+      period.title = "These nights fall in different lockouts. Select a date to change rosters.";
+    }
     title.className = "raid-frame-team-name";
     title.value = team.name;
     title.maxLength = 60;
     title.disabled = team.locked;
-    title.setAttribute("aria-label", "Raid team name");
+    title.setAttribute("aria-label", "Raid team name · " + dayLabel(view.date));
     title.addEventListener("change", () => {
       if (saving) return;
-      activeTeamId = team.id;
+      activeDate = view.date;
       team.name = title.value.trim() || (team.id === "team-a" ? "Raid Team A" : "Raid Team B");
-      markDirty(team);
+      markDirty(view);
       render();
     });
     titleWrap.append(eyebrow, title, period);
     actions.className = "raid-frame-board-actions";
-    const arrange = createButton("Arrange groups", "filter-button is-subtle", () => {
-      activeTeamId = team.id;
-      autoArrange(team);
+    const arrange = createButton("Arrange", "filter-button is-subtle", () => {
+      activeDate = view.date;
+      autoArrange(view);
     });
+    arrange.title = "Arrange groups";
     arrange.disabled = team.locked;
-    const lock = createButton(team.locked ? "Unlock raid" : "Lock raid", `filter-button ${team.locked ? "is-locked" : "is-subtle"}`, () => {
+    const lock = createButton(team.locked ? "Unlock" : "Lock", `filter-button ${team.locked ? "is-locked" : "is-subtle"}`, () => {
       if (saving) return;
-      activeTeamId = team.id;
+      activeDate = view.date;
       team.locked = !team.locked;
-      markDirty(team);
+      markDirty(view);
       render();
     });
     actions.append(arrange, lock);
     header.append(titleWrap, actions);
 
-    const { tanks, healers, dps, available, out } = coverageFor(team);
+    const { tanks, healers, dps, available, out } = coverageFor(view);
     readiness.className = "raid-frame-readiness-bar";
     readiness.append(
       createRoleMetric("available", available.length, 20),
@@ -1170,9 +1197,9 @@ import Layout from "../../layouts/Layout.astro";
       groupMeta.textContent = `${present.length}/5 · ${present.filter(isTankReady).length}T · ${present.filter(isHealerReady).length}H`;
       slots.className = "raid-frame-group-slots";
       groupHeader.append(groupTitle, groupMeta);
-      for (let slot = 0; slot < 5; slot += 1) slots.append(renderSlot(team, group, assignments[slot], out.includes(assignments[slot])));
+      for (let slot = 0; slot < 5; slot += 1) slots.append(renderSlot(view, group, assignments[slot], out.includes(assignments[slot])));
       groupCard.addEventListener("dragover", (event) => { if (!team.locked && draggedSlug && assignments.length < 5) event.preventDefault(); });
-      groupCard.addEventListener("drop", (event) => { event.preventDefault(); event.stopPropagation(); if (draggedSlug) moveToGroup(draggedSlug, team, group, draggedFrom); });
+      groupCard.addEventListener("drop", (event) => { event.preventDefault(); event.stopPropagation(); if (draggedSlug) moveToGroup(draggedSlug, view, group, draggedFrom); });
       groupCard.append(groupHeader, slots);
       groups.append(groupCard);
     }
@@ -1180,21 +1207,20 @@ import Layout from "../../layouts/Layout.astro";
     dates.className = "raid-board-dates";
     dates.setAttribute("role", "group");
     dates.setAttribute("aria-label", team.name + " raid nights");
-    for (const { teamId, date } of nights) {
-      if (teamId !== team.id) continue;
+    for (const { teamId, date } of view.dates) {
       const roster = drafts.at({ teamId, date });
       const { out } = nightCoverage(roster.assignments, synced.entries, date);
-      const tab = createButton(dayLabel(date), "raid-board-date", () => selectNight(roster, date));
+      const tab = createButton(dayLabel(date), "raid-board-date", () => selectNight(date));
       tab.title = "Lockout · " + lockoutLabel(lockoutStart(date));
       tab.dataset.boardDate = date;
-      tab.setAttribute("aria-pressed", String(date === nightFor(team)));
+      tab.setAttribute("aria-pressed", String(date === view.date));
       const status = document.createElement("span");
       status.textContent = out.length ? out.length + " out" : "No outs";
       status.classList.toggle("has-outs", out.length > 0);
       tab.append(status);
       dates.append(tab);
     }
-    boardCard.append(header, dates, readiness);
+    boardCard.append(header, dates, readiness, groups);
     for (const role of ["Tank", "Healer"] as const) {
       if (role === "Tank" ? tanks >= 2 : healers >= 4) continue;
       const backups = available.filter(player => player.assignedRole !== role &&
@@ -1205,21 +1231,34 @@ import Layout from "../../layouts/Layout.astro";
       note.textContent = role + " off-spec · " + backups.map(player => playerName(player.characterSlug)).join(", ");
       boardCard.append(note);
     }
-    boardCard.append(groups);
+    const back = createButton("↑ Upcoming raids", "raid-return", () => {
+      agenda?.scrollIntoView({ block: "start" });
+      agenda?.querySelector<HTMLElement>("#upcoming-title")?.focus({ preventScroll: true });
+    });
+    boardCard.append(back);
     return boardCard;
   };
 
-  const renderBoard = (teams = teamsByNextRaid(shownTeams(), nights)) => {
+  const renderBoard = () => {
     if (!board) return;
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.boardDate : null;
-    board.replaceChildren(...teams.map(createRaidTeamBoard));
+    const boards = views();
+    board.replaceChildren(...raidColumns(nights).map((column, index) => {
+      const section = document.createElement("section");
+      section.className = "raid-board-week";
+      const pair = boards.filter(view => view.column === index);
+      const heading = columnHeading(column[0].date, pair[0].lockout === pair[1].lockout ? "Same lockout" : "Different lockouts");
+      section.append(heading, ...pair.map(createRaidTeamBoard));
+      return section;
+    }));
     if (focused) board.querySelector<HTMLButtonElement>(`[data-board-date="${focused}"]`)?.focus({ preventScroll: true });
   };
 
   const renderInspector = () => {
     if (!inspector) return;
     inspector.replaceChildren();
-    const team = getActiveTeam();
+    const view = activeView();
+    const { team } = view;
     const assignment = selectedAssignmentSlug ? inTeam(team, selectedAssignmentSlug) : undefined;
     const member = assignment && getMember(assignment.characterSlug);
     const heading = document.createElement("div");
@@ -1227,7 +1266,7 @@ import Layout from "../../layouts/Layout.astro";
     const title = document.createElement("h2");
     heading.className = "raid-member-inspector-heading";
     eyebrow.className = "eyebrow";
-    eyebrow.textContent = team.name + " · " + lockoutLabel(weekOf(team));
+    eyebrow.textContent = team.name + " · " + lockoutLabel(view.lockout);
     title.textContent = member?.name ?? "Player details";
     heading.append(eyebrow, title);
     inspector.append(heading);
@@ -1257,7 +1296,7 @@ import Layout from "../../layouts/Layout.astro";
       select.addEventListener("change", () => {
         if (saving) return;
         onChange(select.value);
-        markDirty(team);
+        markDirty(view);
         render();
       });
       label.append(labelName, select);
@@ -1283,7 +1322,7 @@ import Layout from "../../layouts/Layout.astro";
       input.addEventListener("change", () => {
         if (saving) return;
         onChange(input.checked);
-        markDirty(team);
+        markDirty(view);
         render();
       });
       label.append(input, document.createTextNode(labelText));
@@ -1300,17 +1339,20 @@ import Layout from "../../layouts/Layout.astro";
       profile.textContent = "Open profile";
       links.append(profile);
     }
-    const target = shownTeams().find(candidate => candidate.id !== team.id);
-    if (target) {
+    const destinations = views().filter(other => other.team.id !== team.id);
+    for (const otherView of destinations) {
+      const target = otherView.team;
       const openGroup = firstOpenGroup(target);
-      const destination = target.name + " · " + lockoutLabel(weekOf(target));
-      const separate = weekOf(team) !== weekOf(target);
+      const destination = target.name + " · " + dayLabel(otherView.date);
+      const separate = view.lockout !== otherView.lockout;
       const locked = (!separate && team.locked) || target.locked;
       if (inTeam(target, member.slug)) {
-        links.append("Also assigned to " + destination);
+        const info = document.createElement("span");
+        info.textContent = "Also assigned to " + destination;
+        links.append(info);
       } else if (openGroup) {
         const move = createButton((separate ? "Add to " : "Move to ") + destination, "filter-button is-subtle", () => {
-          moveToGroup(member.slug, target, openGroup, team);
+          moveToGroup(member.slug, otherView, openGroup, view);
         });
         move.disabled = locked;
         links.append(move);
@@ -1318,7 +1360,7 @@ import Layout from "../../layouts/Layout.astro";
         const swap = document.createElement("select");
         swap.setAttribute("aria-label", (separate ? "Replace a player with " : "Swap a player with ") + member.name + " on " + destination);
         swap.add(new Option(destination + (separate ? " · Replace…" : " · Swap with…"), ""));
-        const absent = coverageFor(target).out;
+        const absent = coverageFor(otherView).out;
         for (const other of target.assignments) {
           swap.add(new Option((absent.includes(other) ? "OUT · " : "") + playerName(other.characterSlug) + " · " + other.assignedRole, other.characterSlug));
         }
@@ -1326,13 +1368,13 @@ import Layout from "../../layouts/Layout.astro";
         swap.addEventListener("change", () => {
           const other = inTeam(target, swap.value);
           swap.value = "";
-          if (other) moveToGroup(member.slug, target, other.raidGroup, team, other);
+          if (other) moveToGroup(member.slug, otherView, other.raidGroup, view, other);
         });
         links.append(swap);
       }
       if (locked) links.append("Unlock the roster to change teams.");
     }
-    const remove = createButton("Remove from raid", "filter-button is-danger", () => removeAssignment(team, member.slug));
+    const remove = createButton("Remove from raid", "filter-button is-danger", () => removeAssignment(view, member.slug));
     remove.disabled = team.locked;
     links.append(remove);
     inspector.append(controls, capabilities, links);
@@ -1341,9 +1383,10 @@ import Layout from "../../layouts/Layout.astro";
   const renderBuffs = () => {
     if (!buffPanel) return;
     buffPanel.replaceChildren();
-    const team = getActiveTeam();
+    const view = activeView();
+    const { team } = view;
     if (!team) return;
-    const players = coverageFor(team).available.flatMap((assignment) => {
+    const players = coverageFor(view).available.flatMap((assignment) => {
       const member = getMember(assignment.characterSlug);
       return member ? [{ name: member.name, className: member.className, spec: assignment.assignedSpec, group: assignment.raidGroup }] : [];
     });
@@ -1354,7 +1397,7 @@ import Layout from "../../layouts/Layout.astro";
     const title = document.createElement("h2");
     heading.className = "raid-frame-buff-heading";
     eyebrow.className = "eyebrow";
-    eyebrow.textContent = team.name + " · " + dayLabel(nightFor(team));
+    eyebrow.textContent = team.name + " · " + dayLabel(view.date);
     title.textContent = "Raid buffs";
     titleWrap.append(eyebrow, title);
     heading.append(titleWrap);
@@ -1396,20 +1439,14 @@ import Layout from "../../layouts/Layout.astro";
     synced = resolvePostOuts(upcomingPlayers().map(characterSlug =>
       ({ characterSlug, characterName: playerName(characterSlug) })), recentPosts, plan.postOuts, plan.ignoredPosts, reviewDay, nights[0].date);
     renderAgenda();
-    const orderedTeams = teamsByNextRaid(shownTeams(), nights);
-    const separate = weekOf(orderedTeams[0]) !== weekOf(orderedTeams[1]);
-    setText("[data-lockout-note]", separate
-      ? "Different lockouts · A player can raid with both teams. Drag between boards to add them to the other lockout."
-      : "Same lockout · One team per player. Drag between boards to move or swap players.");
-    renderTeamSwitcher(orderedTeams);
     renderPool();
-    renderBoard(orderedTeams);
+    renderBoard();
     renderInspector();
     renderBuffs();
     const assignments = activeWeek().flatMap(team => team.assignments);
     const assigned = new Set(assignments.map((assignment) => assignment.characterSlug));
     const eligible = roster.filter(member => member.level === levelCap);
-    setText("[data-pool-lockout]", "Lockout · " + lockoutLabel(weekOf(getActiveTeam())));
+    setText("[data-pool-lockout]", "Lockout · " + lockoutLabel(lockoutStart(activeDate)));
     setText("[data-level-cap-count]", eligible.length);
     setText("[data-assigned-count]", assignments.length);
     setText("[data-unassigned-count]", eligible.filter(member => !assigned.has(member.slug)).length);
@@ -1454,7 +1491,7 @@ import Layout from "../../layouts/Layout.astro";
 
   const getDiscordDisplayMembers = () => {
     const members = new Map<string, { slug: string; name: string }>();
-    for (const assignment of shownTeams().flatMap(team => team.assignments)) {
+    for (const assignment of activeColumn().flatMap(view => view.team.assignments)) {
       const member = getMember(assignment.characterSlug);
       if (!member) throw new Error(`Unable to publish ${assignment.characterSlug}; its roster name is missing.`);
       members.set(assignment.characterSlug, { slug: assignment.characterSlug, name: member.name });
@@ -1465,8 +1502,9 @@ import Layout from "../../layouts/Layout.astro";
   const publishDiscordRoster = async (target: "announcements" | "test") => {
     if (!loaded || dirty || saving || discordPublishing || !discordConfigured) return;
     const channelName = target === "test" ? "testest" : "announcements";
-    const dates = { "team-a": selectedDate("team-a"), "team-b": selectedDate("team-b") };
-    const labels = shownTeams().map(team => team.name + " · " + lockoutLabel(weekOf(team)));
+    const publishing = activeColumn();
+    const dates = Object.fromEntries(publishing.map(view => [view.team.id, view.date]));
+    const labels = publishing.map(view => view.team.name + " · " + teamDates(view.lockout, view.team.id).map(dayLabel).join(" & "));
     const confirmed = window.confirm(
       [`Update only the two roster posts in #${channelName}? Existing reactions will be preserved.`, ...labels].join("\n"),
     );
@@ -1526,9 +1564,9 @@ import Layout from "../../layouts/Layout.astro";
       roster = rosterResult.members.sort((left, right) => left.name.localeCompare(right.name));
       plan.lockouts ??= {};
       drafts = rosterDrafts(plan);
-      nights = upcomingRaids();
+      nights = upcomingRaids(new Date(), 2);
       selectedNights.clear();
-      activeTeamId = nights[0].teamId;
+      activeDate = nights[0].date;
       const metadataUpdates = reconcileAssignmentMetadata();
       if (metadataUpdates) {
         drafts.commit(lockoutStart(nights[0].date));
@@ -1594,7 +1632,7 @@ import Layout from "../../layouts/Layout.astro";
   publishDiscordButton?.addEventListener("click", () => publishDiscordRoster("announcements"));
   poolDropzone?.addEventListener("dragover", (event) => {
     const source = draggedSlug && draggedFrom;
-    if (source && !source.locked) { event.preventDefault(); poolDropzone.classList.add("is-drag-over"); }
+    if (source && !source.team.locked) { event.preventDefault(); poolDropzone.classList.add("is-drag-over"); }
   });
   poolDropzone?.addEventListener("dragleave", () => poolDropzone.classList.remove("is-drag-over"));
   poolDropzone?.addEventListener("drop", (event) => {

@@ -5,7 +5,7 @@ import { groupPostOuts, nightCoverage, parsePostOuts, postOutRange, resolvePostO
 import { createOfficerSessionCookie } from "../functions/_shared/officer-auth";
 import { onRequest } from "../functions/api/officer-raid-planner";
 import {
-  inheritedTeams, lockoutStart, placeRaider, publicationWeeks, rosterDrafts, teamDates, teamWithPlayer,
+  inheritedTeams, lockoutStart, placeRaider, publicationWeeks, raidColumns, rosterDrafts, rosterViews, teamDates, teamWithPlayer,
   type RaidAssignment, type RaidPlan,
 } from "../src/lib/raidLockouts";
 import type { D1Database } from "../functions/_shared/character-history";
@@ -19,6 +19,40 @@ const initialPlan = (): RaidPlan => ({
     { id: "team-b", name: "B", locked: false, assignments: [tank("tengen-ryn")] },
   ],
   postOuts: [], ignoredPosts: [], lockouts: {},
+});
+
+test("two rolling weeks show four boards and eight dates in order, including the year boundary", () => {
+  const nights = upcomingRaids(new Date("2026-12-27T17:00:00Z"), 2);
+  const columns = raidColumns(nights);
+  assert.deepEqual(columns.map(days => days.map(n => n.date)), [
+    ["2026-12-27", "2026-12-28", "2026-12-30", "2026-12-31"],
+    ["2027-01-03", "2027-01-04", "2027-01-06", "2027-01-07"],
+  ]);
+  const drafts = rosterDrafts(initialPlan());
+  const boards = rosterViews(nights, new Set(["2026-12-28", "2027-01-07"]), drafts);
+  assert.deepEqual(boards.map(b => [b.team.id, b.column, b.date, b.lockout]), [
+    ["team-a", 0, "2026-12-28", "2026-12-22"], ["team-b", 0, "2026-12-30", "2026-12-29"],
+    ["team-a", 1, "2027-01-03", "2026-12-29"], ["team-b", 1, "2027-01-07", "2027-01-05"],
+  ]);
+  assert.notEqual(boards[0].team, boards[2].team);
+  assert.equal(publicationWeeks(columns[0], { "team-a": "2027-01-03", "team-b": "2027-01-07" }), null);
+  assert.deepEqual(publicationWeeks(columns[1], { "team-a": "2027-01-03", "team-b": "2027-01-07" }),
+    { "team-a": "2026-12-29", "team-b": "2027-01-05" });
+});
+
+test("two weeks respect split nights after a raid ends and changes in the second column stay scoped", () => {
+  const nights = upcomingRaids(new Date("2026-12-28T07:00:00Z"), 2);
+  const drafts = rosterDrafts(initialPlan());
+  const boards = rosterViews(nights, new Set(["2027-01-03"]), drafts);
+  assert.deepEqual(boards[0].dates.map(n => n.date), ["2026-12-28", "2027-01-03"]);
+  assert.equal(boards[0].team, boards[2].team); // Sun and Mon share a reset across the columns.
+  const later = rosterViews(nights, new Set(["2027-01-10"]), drafts);
+  later[2].team.assignments = [];
+  drafts.commit(later[2].lockout);
+  assert.equal(drafts.at(nights[0]).assignments.length, 1);
+  assert.equal(drafts.at(nights[7]).assignments.length, 0);
+  assert.deepEqual(raidColumns(upcomingRaids(new Date("2027-03-09T20:00:00Z"), 2))
+    .map(column => column[0].date), ["2027-03-10", "2027-03-17"]);
 });
 
 test("Tuesday reset separates Saturday's next two teams but joins Tuesday's upcoming teams", () => {

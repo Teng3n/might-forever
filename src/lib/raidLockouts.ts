@@ -1,4 +1,4 @@
-import { raidSchedules, shiftDay, type RaidNight, type RaidTeamId, type PostOut } from "./raidPostOuts";
+import { raidSchedules, shiftDay, teamsByNextRaid, type RaidNight, type RaidTeamId, type PostOut } from "./raidPostOuts";
 import type { RaidRole } from "./raidRoles";
 
 export type RaidGroup = 1 | 2 | 3 | 4;
@@ -35,6 +35,26 @@ export const lockoutLabel = (start: string) => {
 
 export const teamDates = (start: string, id: RaidTeamId) =>
   raidSchedules[id].weekdays.map(day => shiftDay(start, (day + 5) % 7));
+
+// A display week starts with the next raid night. Its Tuesday reset can
+// fall anywhere in the column, even between two dates on the same board.
+export const raidColumns = (nights: RaidNight[]) => [nights.slice(0, 4), nights.slice(4, 8)];
+
+export const rosterViews = (
+  nights: RaidNight[], selected: ReadonlySet<string>, drafts: ReturnType<typeof rosterDrafts>,
+) => raidColumns(nights).flatMap((column, index) => {
+  const teams = teamsByNextRaid(column.map(night => ({ id: night.teamId })), column);
+  return teams.map(({ id }) => {
+    const dates = column.filter(night => night.teamId === id);
+    const chosen = dates.find(night => selected.has(night.date)) ?? dates[0];
+    return {
+      column: index, dates, date: chosen.date, lockout: lockoutStart(chosen.date),
+      team: drafts.at(chosen),
+    };
+  });
+});
+
+export type RosterView = ReturnType<typeof rosterViews>[number];
 
 export const publicationWeeks = (nights: RaidNight[], dates?: unknown) => {
   const result = {} as Record<RaidTeamId, string>;

@@ -1,4 +1,4 @@
-import { inheritedTeams, publicationWeeks, teamDates, type RaidPlan } from "../../src/lib/raidLockouts";
+import { inheritedTeams, publicationWeeks, raidColumns, teamDates, type RaidPlan } from "../../src/lib/raidLockouts";
 import { upcomingRaids } from "../../src/lib/raidPostOuts";
 import { readDiscordPostDates } from "../_shared/discord-post-outs";
 import {
@@ -504,7 +504,8 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
     return jsonResponse({ ok: false, message: "The raid plan changed. Reload it before publishing to Discord." }, 409);
   }
 
-  const weeks = publicationWeeks(upcomingRaids(), record.dates);
+  const weeks = raidColumns(upcomingRaids(new Date(), 2))
+    .map(column => publicationWeeks(column, record.dates)).find(Boolean);
   if (!weeks) return jsonResponse({ ok: false, message: "Raid dates changed. Reload before publishing." }, 409);
   const dateLabel = (id: DiscordRaidTeamId) => teamDates(weeks[id], id).map(date =>
     new Date(date).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })).join(" & ");
@@ -737,7 +738,15 @@ const readConfirmations = async (env: DiscordRaidEnv, db: D1Database, token: str
 
   // Post-outs change the plan version without changing the published assignments.
   const publishedNames = new Map(assignments.map(player => [player.characterSlug, player.characterName]));
-  const current = savedPlan && snapshotAssignments(savedPlan.plan_json, publishedNames, publicationWeeks(upcomingRaids())!);
+  const upcoming = upcomingRaids(new Date(), 2);
+  const weeks = publicationWeeks(upcoming)!;
+  for (const player of assignments) {
+    const { teamId, lockout } = player;
+    if (lockout && teamDates(lockout, teamId).some(date => upcoming.some(night => night.date === date))) {
+      weeks[teamId] = lockout;
+    }
+  }
+  const current = savedPlan && snapshotAssignments(savedPlan.plan_json, publishedNames, weeks);
   return {
     publication: publicationResponse(guildId, publication),
     confirmations,

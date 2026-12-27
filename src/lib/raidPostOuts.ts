@@ -27,11 +27,11 @@ const pacificHour = new Intl.DateTimeFormat("en-US", {
 
 // A raid remains useful to officers through its 11 PM Pacific finish.
 // Seven consecutive calendar days contain exactly four scheduled nights.
-export const upcomingRaids = (now = new Date()): RaidNight[] => {
+export const upcomingRaids = (now = new Date(), weeks: 1 | 2 = 1): RaidNight[] => {
   const today = pacificToday(now);
   const start = Number(pacificHour.format(now)) >= 23 ? 1 : 0;
   const nights: RaidNight[] = [];
-  for (let offset = start; offset < start + 7; offset++) {
+  for (let offset = start; offset < start + 7 * weeks; offset++) {
     const date = shiftDay(today, offset);
     const day = new Date(date).getUTCDay();
     for (const teamId of Object.keys(raidSchedules) as RaidTeamId[]) {
