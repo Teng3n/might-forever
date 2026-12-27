@@ -1,4 +1,4 @@
-import { raidSchedules, shiftDay, teamsByNextRaid, type RaidNight, type RaidTeamId, type PostOut } from "./raidPostOuts";
+import { raidSchedules, shiftDay, type RaidNight, type RaidTeamId, type PostOut } from "./raidPostOuts";
 import type { RaidRole } from "./raidRoles";
 
 export type RaidGroup = 1 | 2 | 3 | 4;
@@ -36,25 +36,48 @@ export const lockoutLabel = (start: string) => {
 export const teamDates = (start: string, id: RaidTeamId) =>
   raidSchedules[id].weekdays.map(day => shiftDay(start, (day + 5) % 7));
 
-// A display week starts with the next raid night. Its Tuesday reset can
-// fall anywhere in the column, even between two dates on the same board.
+// Discord publishes one post per team for a rolling set of four nights.
 export const raidColumns = (nights: RaidNight[]) => [nights.slice(0, 4), nights.slice(4, 8)];
 
-export const rosterViews = (
-  nights: RaidNight[], selected: ReadonlySet<string>, drafts: ReturnType<typeof rosterDrafts>,
-) => raidColumns(nights).flatMap((column, index) => {
-  const teams = teamsByNextRaid(column.map(night => ({ id: night.teamId })), column);
-  return teams.map(({ id }) => {
-    const dates = column.filter(night => night.teamId === id);
-    const chosen = dates.find(night => selected.has(night.date)) ?? dates[0];
-    return {
-      column: index, dates, date: chosen.date, lockout: lockoutStart(chosen.date),
-      team: drafts.at(chosen),
-    };
+export const publicationNights = (nights: RaidNight[], active: string, selected: ReadonlySet<string>) => {
+  const column = raidColumns(nights).find(days => days.some(night => night.date === active))!;
+  return [...new Set(column.map(n => n.teamId))].map(id => {
+    const dates = column.filter(n => n.teamId === id);
+    return dates.find(n => n.date === active) ?? dates.find(n => selected.has(n.date)) ?? dates[0];
   });
-});
+};
 
-export type RosterView = ReturnType<typeof rosterViews>[number];
+// A rolling fortnight can start or end halfway through a team's raid days.
+// Never put nights from different resets on the same roster.
+export const rosterGroups = (
+  nights: RaidNight[], selected: ReadonlySet<string>, drafts: ReturnType<typeof rosterDrafts>,
+) => {
+  const weeks = new Map<string, Map<RaidTeamId, RaidNight[]>>();
+  for (const night of nights) {
+    const start = lockoutStart(night.date);
+    const week = weeks.get(start) ?? new Map<RaidTeamId, RaidNight[]>();
+    if (!week.has(night.teamId)) week.set(night.teamId, []);
+    week.get(night.teamId)!.push(night);
+    weeks.set(start, week);
+  }
+  return Array.from(weeks, ([lockout, week]) => ({
+    lockout,
+    views: Array.from(week.values(), dates => {
+      const chosen = dates.find(night => selected.has(night.date)) ?? dates[0];
+      return { lockout, dates, date: chosen.date, team: drafts.at(chosen) };
+    }),
+  }));
+};
+
+export type RosterView = ReturnType<typeof rosterGroups>[number]["views"][number];
+
+export const availableRaiders = <T extends { slug: string; level: number }>(
+  roster: T[], teams: RaidTeam[], entries: PostOut[], date: string, levelCap: number,
+) => {
+  const excluded = new Set(teams.flatMap(team => team.assignments.map(player => player.characterSlug)));
+  for (const entry of entries) if (entry.date === date) excluded.add(entry.characterSlug);
+  return roster.filter(member => member.level === levelCap && !excluded.has(member.slug));
+};
 
 export const publicationWeeks = (nights: RaidNight[], dates?: unknown) => {
   const result = {} as Record<RaidTeamId, string>;
