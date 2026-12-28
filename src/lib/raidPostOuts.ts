@@ -4,8 +4,8 @@ export type PostOut = { characterSlug: string; date: string };
 export type RaidTeamId = "team-a" | "team-b";
 
 export const raidSchedules = {
-  "team-a": { label: "Sun / Mon", weekdays: [0, 1] },
-  "team-b": { label: "Wed / Thu", weekdays: [3, 4] },
+  "team-a": { label: "Sunday / Monday", weekdays: [0, 1] },
+  "team-b": { label: "Wednesday / Thursday", weekdays: [3, 4] },
 };
 
 // Store Pacific calendar days as ISO date strings. Do calendar math in UTC

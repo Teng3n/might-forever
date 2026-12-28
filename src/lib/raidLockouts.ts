@@ -56,8 +56,15 @@ export const teamDates = (start: string, id: RaidTeamId) =>
 // Discord publishes one post per team for a rolling set of four nights.
 export const raidColumns = (nights: RaidNight[]) => [nights.slice(0, 4), nights.slice(4, 8)];
 
+// A complete visible lockout can straddle the two rolling Discord windows.
+export const publicationWindows = (nights: RaidNight[]) => {
+  const weeks = [...new Set(nights.map(n => lockoutStart(n.date)))].map(start =>
+    nights.filter(n => lockoutStart(n.date) === start));
+  return [...weeks.filter(week => new Set(week.map(n => n.teamId)).size === 2), ...raidColumns(nights)];
+};
+
 export const publicationNights = (nights: RaidNight[], active: string, selected: ReadonlySet<string>) => {
-  const column = raidColumns(nights).find(days => days.some(night => night.date === active))!;
+  const column = publicationWindows(nights).find(days => days.some(night => night.date === active))!;
   return [...new Set(column.map(n => n.teamId))].map(id => {
     const dates = column.filter(n => n.teamId === id);
     return dates.find(n => n.date === active) ?? dates.find(n => selected.has(n.date)) ?? dates[0];
@@ -88,12 +95,18 @@ export const rosterGroups = (
 
 export type RosterView = ReturnType<typeof rosterGroups>[number]["views"][number];
 
+export const missedNights = (slug: string, dates: RaidNight[], entries: PostOut[]) =>
+  dates.filter(night => entries.some(entry => entry.characterSlug === slug && entry.date === night.date));
+
 export const availableRaiders = <T extends { slug: string; level: number }>(
-  roster: T[], teams: RaidTeam[], entries: PostOut[], date: string, levelCap: number,
+  roster: T[], teams: RaidTeam[], entries: PostOut[], dates: RaidNight[], levelCap: number,
 ) => {
-  const excluded = new Set(teams.flatMap(team => team.assignments.map(player => player.characterSlug)));
-  for (const entry of entries) if (entry.date === date) excluded.add(entry.characterSlug);
-  return roster.filter(member => member.level === levelCap && !excluded.has(member.slug));
+  const assigned = new Set(teams.flatMap(team => team.assignments.map(player => player.characterSlug)));
+  return roster.flatMap(member => {
+    if (member.level !== levelCap || assigned.has(member.slug)) return [];
+    const missed = missedNights(member.slug, dates, entries);
+    return missed.length < dates.length ? [{ ...member, missed }] : [];
+  });
 };
 
 export const publicationWeeks = (nights: RaidNight[], dates?: unknown) => {

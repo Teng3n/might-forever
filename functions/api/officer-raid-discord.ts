@@ -1,4 +1,4 @@
-import { inheritedTeams, publicationWeeks, raidColumns, teamDates, type RaidPlan } from "../../src/lib/raidLockouts";
+import { inheritedTeams, publicationWeeks, publicationWindows, teamDates, type RaidPlan } from "../../src/lib/raidLockouts";
 import { upcomingRaids } from "../../src/lib/raidPostOuts";
 import { readDiscordPostDates } from "../_shared/discord-post-outs";
 import {
@@ -504,8 +504,9 @@ const publish = async (request: Request, env: DiscordRaidEnv, db: D1Database, to
     return jsonResponse({ ok: false, message: "The raid plan changed. Reload it before publishing to Discord." }, 409);
   }
 
-  const weeks = raidColumns(upcomingRaids(new Date(), 2))
-    .map(column => publicationWeeks(column, record.dates)).find(Boolean);
+  const upcoming = upcomingRaids(new Date(), 2);
+  const weeks = record.dates === undefined ? publicationWeeks(upcoming)
+    : publicationWindows(upcoming).map(window => publicationWeeks(window, record.dates)).find(Boolean);
   if (!weeks) return jsonResponse({ ok: false, message: "Raid dates changed. Reload before publishing." }, 409);
   const dateLabel = (id: DiscordRaidTeamId) => teamDates(weeks[id], id).map(date =>
     new Date(date).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })).join(" & ");

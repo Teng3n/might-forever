@@ -5,7 +5,7 @@ import { groupPostOuts, nightCoverage, parsePostOuts, postOutRange, resolvePostO
 import { createOfficerSessionCookie } from "../functions/_shared/officer-auth";
 import { onRequest } from "../functions/api/officer-raid-planner";
 import {
-  inheritedTeams, lockoutStart, placeRaider, publicationWeeks, raidColumns, rosterDrafts, rosterGroups, availableRaiders, publicationNights, teamDates, teamWithPlayer,
+  inheritedTeams, lockoutStart, placeRaider, publicationWeeks, raidColumns, rosterDrafts, rosterGroups, availableRaiders, publicationNights, publicationWindows, teamDates, teamWithPlayer,
   categoryFor, groupAvailableRaiders, type RaidAssignment, type RaidPlan,
 } from "../src/lib/raidLockouts";
 import type { D1Database } from "../functions/_shared/character-history";
@@ -37,6 +37,12 @@ test("two rolling weeks show four boards and eight dates in order, including the
     ["team-a", "2027-01-03", "2026-12-29"], ["team-b", "2027-01-07", "2027-01-05"],
   ]);
   assert.notEqual(boards[0].team, boards[2].team);
+  for (const date of ["2026-12-30", "2027-01-03", "2027-01-04"]) {
+    const pair = publicationNights(nights, date, new Set());
+    assert.deepEqual(pair.map(n => lockoutStart(n.date)), ["2026-12-29", "2026-12-29"]);
+    const dates = Object.fromEntries(pair.map(n => [n.teamId, n.date]));
+    assert.ok(publicationWindows(nights).some(window => publicationWeeks(window, dates)));
+  }
   assert.equal(publicationWeeks(columns[0], { "team-a": "2027-01-03", "team-b": "2027-01-07" }), null);
   assert.deepEqual(publicationWeeks(columns[1], { "team-a": "2027-01-03", "team-b": "2027-01-07" }),
     { "team-a": "2026-12-29", "team-b": "2027-01-05" });
@@ -62,7 +68,7 @@ test("partial raid pairs never cross resets and editing the last Sunday leaves e
     const pair = publicationNights(nights, night.date, selected);
     assert.equal(pair.length, 2);
     assert.ok(pair.includes(night));
-    assert.ok(raidColumns(nights).some(column => pair.every(n => column.includes(n))));
+    assert.ok(publicationWindows(nights).some(column => pair.every(n => column.includes(n))));
   }
   const tuesday = upcomingRaids(new Date("2027-03-09T20:00:00Z"), 2);
   assert.deepEqual(rosterGroups(tuesday, selected, drafts).map(g => g.views.length), [2, 2]);
@@ -73,11 +79,33 @@ test("the pool excludes both rosters in the selected lockout and only that night
   const members = ["bad-pawsture", "tengen-ryn", "sub"].map(slug => ({ slug, level: 60 }));
   members.push({ slug: "alt", level: 59 });
   const outs = [{ characterSlug: "sub", date: "2026-12-27" }];
-  const pool = (date: string) => availableRaiders(members, drafts.week(lockoutStart(date)), outs, date, 60).map(m => m.slug);
+  const pool = (date: string) => availableRaiders(members, drafts.week(lockoutStart(date)), outs, [{ teamId: "team-a", date }], 60).map(m => m.slug);
   drafts.week("2026-12-29")[0].assignments = [];
   assert.deepEqual(pool("2026-12-27"), []);
   assert.deepEqual(pool("2026-12-28"), ["sub"]);
   assert.deepEqual(pool("2026-12-30"), ["bad-pawsture", "sub"]);
+});
+
+test("a lockout shares one pool across both schedules, with partial absences and no cross-reset leakage", () => {
+  const nights = upcomingRaids(new Date("2026-12-27T19:00:00Z"), 2);
+  const drafts = rosterDrafts(initialPlan());
+  const roster = ["bad-pawsture", "tengen-ryn", "away", "sub", "free"].map(slug => ({ slug, level: 60 }));
+  const outs = [
+    ...nights.slice(2, 6).map(night => ({ characterSlug: "away", date: night.date })),
+    ...nights.slice(2, 4).map(night => ({ characterSlug: "sub", date: night.date })),
+  ];
+  const pool = (selected: string[]) => {
+    const week = rosterGroups(nights, new Set(selected), drafts)[1];
+    return availableRaiders(roster, drafts.week(week.lockout), outs, week.views.flatMap(v => v.dates), 60)
+      .map(m => [m.slug, m.missed.map(n => n.date)]);
+  };
+  const expected = [["sub", ["2026-12-30", "2026-12-31"]], ["free", []]];
+  assert.deepEqual(pool([]), expected);
+  assert.deepEqual(pool(["2026-12-31", "2027-01-04"]), expected);
+  assert.deepEqual(availableRaiders(roster, drafts.week("2026-12-22"), outs, nights.slice(0, 2), 60)
+    .map(m => m.slug), ["away", "sub", "free"]);
+  drafts.week("2026-12-29")[0].assignments.push(tank("sub"));
+  assert.deepEqual(pool([]), [["free", []]]);
 });
 
 test("raider categories order only eligible characters and follow them across resets", () => {
@@ -86,7 +114,7 @@ test("raider categories order only eligible characters and follow them across re
   const roster = ["new", "sub", "healer", "bad-pawsture"].map(slug => ({ slug, level: 60 }));
   const drafts = rosterDrafts(plan);
   const groups = (date: string) => groupAvailableRaiders(plan, availableRaiders(roster,
-    drafts.week(lockoutStart(date)), [{ characterSlug: "healer", date: "2026-12-27" }], date, 60))
+    drafts.week(lockoutStart(date)), [{ characterSlug: "healer", date: "2026-12-27" }], [{ teamId: "team-a", date }], 60))
     .map(group => [group.id, group.members.map(member => member.slug)]);
   assert.deepEqual(groups("2026-12-27"), [["backup", ["sub"]], ["unknown", ["new"]]]);
   drafts.week("2026-12-29")[0].assignments = [];

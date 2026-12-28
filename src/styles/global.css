@@ -6686,7 +6686,17 @@ summary.character-talent-label > span:first-child::before {
 }
 
 .raid-week-heading {
+  margin: 0;
+  grid-column: 1 / -1;
+}
+
+.raid-lockout-select {
   display: flex;
+  width: 100%;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 5px;
+  border: 1px solid transparent;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
@@ -6695,17 +6705,27 @@ summary.character-talent-label > span:first-child::before {
   color: #d2dfff;
   background: #1a2948;
   font-size: 0.95rem;
-  grid-column: 1 / -1;
+  font-weight: 750;
 }
 
-section:nth-child(2) > .raid-week-heading {
+:where(.raid-board-week:nth-child(2)) > h3 .raid-lockout-select {
   background: #173039;
   color: #b2e6df;
 }
 
-section:nth-child(3) > .raid-week-heading {
+:where(.raid-board-week:nth-child(3)) > h3 .raid-lockout-select {
   background: #34294b;
   color: #e1caff;
+}
+
+.raid-lockout-select:hover, .raid-lockout-select:focus-visible {
+  border-color: currentColor;
+}
+
+.raid-lockout-select[aria-pressed="true"] {
+  border-color: #d3a94a;
+  background: #3a301e;
+  color: #ffe3a0;
 }
 
 .raid-week-heading span {
@@ -6720,10 +6740,6 @@ section:nth-child(3) > .raid-week-heading {
   align-items: start;
   gap: 6px;
   min-width: 0;
-}
-
-.raid-board-week > .raid-week-heading {
-  border-radius: 5px;
 }
 
 .raid-agenda {
@@ -6789,8 +6805,8 @@ section:nth-child(3) > .raid-week-heading {
 }
 
 .raid-night.is-selected {
-  background: #1d2b4d;
-  box-shadow: inset 3px 0 #96adff;
+  background: #25231f;
+  box-shadow: inset 3px 0 #d3a94a;
 }
 
 .raid-night-day {
@@ -7102,6 +7118,11 @@ section:nth-child(3) > .raid-week-heading {
   gap: 8px;
 }
 
+.raid-transfer form > [data-placement-options] {
+  display: grid;
+  justify-content: stretch;
+}
+
 .raid-frame-pool {
   display: grid;
   gap: 11px;
@@ -7119,7 +7140,7 @@ section:nth-child(3) > .raid-week-heading {
 
 .raid-frame-pool-toolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(16rem, 1fr) minmax(0, 0.8fr) minmax(0, 0.65fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 20rem) minmax(0, 14rem);
   gap: 12px;
   align-items: end;
 }
@@ -7281,8 +7302,20 @@ section:nth-child(3) > .raid-week-heading {
   opacity: 0.42;
 }
 
-.raid-frame-pool-row strong {
+.raid-pool-identity {
+  display: grid;
+  gap: 2px;
   margin-inline-end: auto;
+  min-width: 0;
+}
+
+.raid-pool-identity small {
+  color: #ffa7a7;
+  font-size: 0.72rem;
+  line-height: 1.25;
+}
+
+.raid-frame-pool-row strong {
   min-width: 0;
   overflow-wrap: anywhere;
   white-space: normal;
@@ -7372,40 +7405,15 @@ section:nth-child(3) > .raid-week-heading {
   padding: 2px 2px 8px;
 }
 
-.raid-frame-board-title {
-  display: grid;
-  gap: 2px;
-  min-width: min(240px, 52%);
-}
-
-.raid-frame-team-name {
-  width: 100%;
-  min-height: 36px;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  padding: 0;
-  background: transparent;
+.raid-frame-board-header h4 {
+  margin: 0;
   color: #efd34f;
-  font: inherit;
-  font-size: 1rem;
-  font-weight: 900;
+  font-size: clamp(0.82rem, 1.25cqw, 1rem);
+  line-height: 1.25;
+  text-wrap: balance;
 }
 
-.raid-frame-team-name:not(:disabled):hover,
-.raid-frame-team-name:not(:disabled):focus {
-  border-color: #505c78;
-  padding: 0 8px;
-  background: #0b0e15;
-}
-
-.raid-frame-board-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 5px;
-}
-
-.raid-frame-board-actions .filter-button {
+.raid-frame-board-header .filter-button {
   min-height: 32px;
   padding: 5px 8px;
   font-size: 0.74rem;
@@ -7788,7 +7796,7 @@ section:nth-child(3) > .raid-week-heading {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  [data-count="5"] .raid-week-heading { padding-inline: 8px; font-size: 0.84rem; }
+  [data-count="5"] .raid-lockout-select { padding-inline: 8px; font-size: 0.84rem; }
   [data-count="5"] .raid-week-heading span { font-size: 0.7rem; }
   [data-count="5"] .raid-night { padding-inline: 6px; }
   [data-count="5"] .raid-night-needs { max-width: 95px; }
@@ -7810,12 +7818,8 @@ section:nth-child(3) > .raid-week-heading {
 
 @container (min-width: 520px) {
   .raid-frame-board { padding: 7px; gap: 6px; }
-  .raid-frame-board-header { flex-direction: row; align-items: center; padding: 0 0 5px; gap: 4px; }
-  .raid-frame-board-title { min-width: 0; flex: 1; gap: 1px; }
-  .raid-frame-board-title .eyebrow { font-size: 0.63rem; letter-spacing: 0.045em; }
-  .raid-frame-team-name { min-width: 0; min-height: 24px; font-size: 0.95rem; }
-  .raid-frame-board-actions { flex-direction: column; gap: 3px; }
-  .raid-frame-board-actions .filter-button { font-size: 0.69rem; min-height: 25px; padding: 3px 6px; }
+  .raid-frame-board-header { min-height: 38px; padding: 0 0 5px; gap: 4px; }
+  .raid-frame-board-header .filter-button { font-size: 0.69rem; min-height: 25px; padding: 3px 6px; }
   .raid-board-date { justify-content: center; flex-direction: column; font-size: 0.78rem; padding: 4px; gap: 1px; }
   .raid-board-date span { font-size: 0.69rem; }
   .raid-frame-readiness-bar { gap: 3px; justify-content: space-between; flex-wrap: nowrap; }
@@ -7831,34 +7835,12 @@ section:nth-child(3) > .raid-week-heading {
 }
 
 @container (min-width: 1370px) {
-  [data-count="4"] .raid-frame-board-actions { flex-direction: row; }
   [data-count="4"] .raid-board-date { flex-direction: row; justify-content: space-between; padding: 7px; }
 }
 
-@container (max-width: 849px) {
-  .raid-frame-pool-toolbar {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-}
-
-@container (max-width: 599px) {
-  .raid-frame-pool-heading, .raid-pool-night { grid-column: 1 / -1; }
-}
-
-@container (max-width: 519px) {
-  .raid-frame-board-header {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .raid-frame-board-title {
-    width: 100%;
-    min-width: 0;
-  }
-
-  .raid-frame-board-actions {
-    justify-content: flex-start;
-  }
+@container (max-width: 739px) {
+  .raid-frame-pool-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .raid-frame-pool-heading { grid-column: 1 / -1; }
 }
 
 @media (max-width: 640px) {
