@@ -2,6 +2,7 @@ import { discordPostDates, readDiscordPostDates } from "../functions/_shared/dis
 import assert from "node:assert/strict";
 import test from "node:test";
 import { groupPostOuts, nightCoverage, parsePostOuts, postOutRange, resolvePostOuts, teamsByNextRaid, upcomingRaids } from "../src/lib/raidPostOuts";
+import { linkRecruit, matchRecruits, parseRecruits, type RaidRecruit } from "../src/lib/raidRecruits";
 import { createOfficerSessionCookie } from "../functions/_shared/officer-auth";
 import { onRequest } from "../functions/api/officer-raid-planner";
 import {
@@ -18,7 +19,7 @@ const initialPlan = (): RaidPlan => ({
     { id: "team-a", name: "A", locked: false, assignments: [tank("bad-pawsture")] },
     { id: "team-b", name: "B", locked: false, assignments: [tank("tengen-ryn")] },
   ],
-  postOuts: [], ignoredPosts: [], lockouts: {}, playerCategories: {},
+  recruits: [], postOuts: [], ignoredPosts: [], lockouts: {}, playerCategories: {},
 });
 
 test("two rolling weeks show four boards and eight dates in order, including the year boundary", () => {
@@ -286,6 +287,61 @@ const plannerFixture = async () => {
   }) });
   return { read, save, put };
 };
+
+const recruit: RaidRecruit = { slug: "recruit-" + "1".repeat(32), name: "Nora North", className: "Warrior", role: "Tank" };
+const joined = { name: "Nora North", slug: "nora-north", level: 60, className: "Warrior" };
+
+test("temporary raiders are eligible before joining and match by unique full name, class and level", () => {
+  const plan = initialPlan();
+  plan.recruits = [recruit];
+  const members = [{ ...recruit, recruit: true, level: null }, { ...joined, level: 12 }];
+  const nights = upcomingRaids(new Date("2026-12-29T20:00:00Z"));
+  assert.deepEqual(availableRaiders(members, plan.teams, [], nights, 60).map(p => p.slug), [recruit.slug]);
+  plan.teams[0].assignments.push(tank(recruit.slug));
+  plan.lockouts["2026-12-29"] = structuredClone(plan.teams);
+  plan.playerCategories[recruit.slug] = "main";
+  plan.postOuts = [{ characterSlug: recruit.slug, date: nights[0].date }];
+  assert.deepEqual(availableRaiders(members, plan.teams, [], nights, 60), []);
+  for (const guild of [[{ ...joined, level: 59 }], [{ ...joined, className: "Mage" }],
+    [{ ...joined, name: "Nora West" }], [joined, { ...joined, slug: "other" }]]) {
+    assert.deepEqual(matchRecruits(plan, guild), []);
+  }
+  assert.deepEqual(matchRecruits(plan, [joined]), [joined.name]);
+  assert.deepEqual(plan.recruits, []);
+  assert.deepEqual(plan.playerCategories, { "nora-north": "main" });
+  assert.equal(plan.postOuts[0].characterSlug, joined.slug);
+  for (const teams of [plan.teams, ...Object.values(plan.lockouts)]) assert.deepEqual(teams[0].assignments[1], tank(joined.slug));
+});
+
+test("manual linking rejects a duplicate in any saved week without partially changing the plan", () => {
+  const plan = initialPlan();
+  plan.recruits = [recruit];
+  plan.teams[0].assignments.push(tank(recruit.slug));
+  plan.lockouts["2026-12-29"] = structuredClone(plan.teams);
+  plan.lockouts["2026-12-29"][1].assignments.push(tank(joined.slug));
+  const before = structuredClone(plan);
+  assert.equal(linkRecruit(plan, recruit.slug, joined), false);
+  assert.deepEqual(plan, before);
+  assert.equal(linkRecruit(plan, recruit.slug, { ...joined, name: "Another Name", slug: "another-name" }), true);
+  assert.equal(plan.teams[0].assignments[1].characterSlug, "another-name");
+});
+
+test("officer saves keep recruits, reject invalid or orphaned placeholders and preserve legacy clients", async () => {
+  const { read, put, save } = await plannerFixture();
+  const plan = initialPlan();
+  plan.recruits = [recruit];
+  assert.equal((await put(0, plan)).status, 200);
+  assert.equal((await save(1)).status, 200);
+  assert.deepEqual((await read()).plan.recruits, [recruit]);
+  for (const bad of [{ name: "@everyone" }, { role: "Healer" }, { slug: "somebody" }, { className: "other" }]) {
+    assert.equal((await put(2, { ...plan, recruits: [{ ...recruit, ...bad }] })).status, 400);
+  }
+  assert.equal(parseRecruits([recruit, { ...recruit, name: "NORA north", slug: "recruit-" + "2".repeat(32) }]), null);
+  plan.teams[0].assignments.push(tank(recruit.slug));
+  assert.equal((await put(2, { ...plan, recruits: [] })).status, 400);
+  assert.equal((await put(2, plan)).status, 200);
+  assert.deepEqual((await read()).plan, plan);
+});
 
 test("category saves survive legacy clients, validate entries and allow clearing without creating a lockout", async () => {
   const { read, put, save } = await plannerFixture();

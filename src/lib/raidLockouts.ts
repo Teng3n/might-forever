@@ -1,4 +1,5 @@
 import { raidSchedules, shiftDay, type RaidNight, type RaidTeamId, type PostOut } from "./raidPostOuts";
+import type { RaidRecruit } from "./raidRecruits";
 import type { RaidRole } from "./raidRoles";
 
 export type RaidGroup = 1 | 2 | 3 | 4;
@@ -24,6 +25,7 @@ export const raiderCategories = [
 export type RaiderCategory = typeof raiderCategories[number]["id"];
 
 export type RaidPlan = {
+  recruits: RaidRecruit[];
   // Categories follow the character across resets. Missing entries are unclassified.
   playerCategories: Record<string, Exclude<RaiderCategory, "unknown">>;
   teams: RaidTeam[];
@@ -98,12 +100,12 @@ export type RosterView = ReturnType<typeof rosterGroups>[number]["views"][number
 export const missedNights = (slug: string, dates: RaidNight[], entries: PostOut[]) =>
   dates.filter(night => entries.some(entry => entry.characterSlug === slug && entry.date === night.date));
 
-export const availableRaiders = <T extends { slug: string; level: number }>(
+export const availableRaiders = <T extends { slug: string; level: number | null; recruit?: boolean }>(
   roster: T[], teams: RaidTeam[], entries: PostOut[], dates: RaidNight[], levelCap: number,
 ) => {
   const assigned = new Set(teams.flatMap(team => team.assignments.map(player => player.characterSlug)));
   return roster.flatMap(member => {
-    if (member.level !== levelCap || assigned.has(member.slug)) return [];
+    if ((!member.recruit && member.level !== levelCap) || assigned.has(member.slug)) return [];
     const missed = missedNights(member.slug, dates, entries);
     return missed.length < dates.length ? [{ ...member, missed }] : [];
   });

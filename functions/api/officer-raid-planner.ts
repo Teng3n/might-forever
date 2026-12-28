@@ -8,6 +8,7 @@ import {
 import type { D1Database } from "../_shared/character-history";
 import { pacificToday, parsePostOuts, shiftDay } from "../../src/lib/raidPostOuts";
 import { lockoutStart, type RaidAssignment, type RaidTeam, type RaidPlan, type RaidGroup } from "../../src/lib/raidLockouts";
+import { parseRecruits, recruitSlug } from "../../src/lib/raidRecruits";
 import { raidRoles, type RaidRole } from "../../src/lib/raidRoles";
 
 interface RaidPlannerEnv extends OfficerAuthEnv {
@@ -31,6 +32,7 @@ const allowedRaidGroups = new Set<RaidGroup>([1, 2, 3, 4]);
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const emptyPlan = (): RaidPlan => ({
+  recruits: [],
   playerCategories: {},
   lockouts: {},
   postOuts: [],
@@ -123,6 +125,8 @@ const parseTeams = (rawTeams: unknown): RaidTeam[] | null => {
 const parsePlan = (value: unknown): RaidPlan | null => {
   if (!value || typeof value !== "object") return null;
   const row = value as Record<string, unknown>;
+  const recruits = parseRecruits(row.recruits === undefined ? [] : row.recruits);
+  if (!recruits) return null;
   const ignoredPosts = row.ignoredPosts ?? [];
   if (!Array.isArray(ignoredPosts) || ignoredPosts.length > 5000 ||
       ignoredPosts.some(id => typeof id !== "string" || !/^\d{17,20}(?::20\d{2}-\d{2}-\d{2})?$/.test(id))) return null;
@@ -147,7 +151,7 @@ const parsePlan = (value: unknown): RaidPlan | null => {
     lockouts[start] = weeklyTeams;
   }
   return {
-    teams, lockouts, playerCategories,
+    teams, lockouts, playerCategories, recruits,
     postOuts: parsePostOuts((value as Record<string, unknown>).postOuts) ?? [],
     ignoredPosts: [...new Set<string>(ignoredPosts)],
   };
@@ -217,14 +221,23 @@ export const onRequest = async ({ request, env }: PagesContext) => {
   if (Object.hasOwn(planRecord, "postOuts") && !parsePostOuts(planRecord.postOuts)) {
     return jsonResponse({ ok: false, message: "Invalid post-out dates or character names." }, 400);
   }
-  if (["lockouts", "ignoredPosts", "postOuts", "playerCategories"].some(key => !Object.hasOwn(planRecord, key))) {
+  if (["lockouts", "ignoredPosts", "postOuts", "playerCategories", "recruits"].some(key => !Object.hasOwn(planRecord, key))) {
     const existing = await readPlan(env.HISTORY_DB);
     if (!Object.hasOwn(planRecord, "lockouts") && Object.keys(existing.plan.lockouts).length) {
       return jsonResponse({ ok: false, message: "Reload the planner to edit weekly rosters." }, 409);
     }
+    if (!Object.hasOwn(planRecord, "recruits")) plan.recruits = existing.plan.recruits;
     if (!Object.hasOwn(planRecord, "playerCategories")) plan.playerCategories = existing.plan.playerCategories;
     if (!Object.hasOwn(planRecord, "ignoredPosts")) plan.ignoredPosts = existing.plan.ignoredPosts;
     if (!Object.hasOwn(planRecord, "postOuts")) plan.postOuts = existing.plan.postOuts;
+  }
+
+  const known = new Set(plan.recruits.map(recruit => recruit.slug));
+  const orphan = (slug: string) => recruitSlug.test(slug) && !known.has(slug);
+  if (Object.keys(plan.playerCategories).some(orphan) || plan.postOuts.some(p => orphan(p.characterSlug)) ||
+      [plan.teams, ...Object.values(plan.lockouts)].some(teams =>
+        teams.some(team => team.assignments.some(p => orphan(p.characterSlug))))) {
+    return jsonResponse({ ok: false, message: "A recruit is missing. Reload the planner before saving." }, 400);
   }
 
   // Bound the rolling plan without dropping the latest inherited roster,
