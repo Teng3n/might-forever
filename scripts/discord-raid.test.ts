@@ -93,7 +93,17 @@ const roleEmojis = {
   damage: "<:mf_role_damage:123456789012345680>",
 };
 
-test("team post shows four groups in a single 20-player raid", () => {
+const assertTwoByTwo = (fields: { name: string; value: string; inline?: boolean }[] = []) => {
+  assert.deepEqual(fields.map(field => [field.name, field.inline]), [
+    ["Group 1", true], ["Group 2", true],
+    ["\u200b", false],
+    ["Group 3", true], ["Group 4", true],
+  ]);
+  assert.equal(fields[2].value, "\u200b");
+  return fields.filter(field => field.inline);
+};
+
+test("a partial roster keeps both group rows and the role icons in one raid post", () => {
   const message = buildDiscordRaidTeamPost(
     "team-a",
     assignments,
@@ -106,12 +116,12 @@ test("team post shows four groups in a single 20-player raid", () => {
   assert.equal(embed?.title, "20-Man Raid");
   assert.equal(embed?.description, "**Sunday & Monday · 8:00–11:00 PM PST**");
   assert.doesNotMatch(embed?.description ?? "", /React|✅|Monday evening/);
-  assert.deepEqual(embed.fields?.map(field => field.name), ["Group 1", "Group 2", "Group 3", "Group 4"]);
-  assert.match(embed.fields![0].value, /<:rh:123456789012345679> Andúin/);
-  assert.match(embed.fields![0].value, /<:rt:123456789012345678> Tengen/);
-  assert.match(embed.fields![1].value, /<:rd:123456789012345680> Bravo \(<:rt:123456789012345678>\)/);
-  assert.match(embed.fields![2].value, /Delta/);
-  assert.match(embed.fields![3].value, /Echo/);
+  const groups = assertTwoByTwo(embed.fields);
+  assert.match(groups[0].value, /<:rh:123456789012345679> Andúin/);
+  assert.match(groups[0].value, /<:rt:123456789012345678> Tengen/);
+  assert.match(groups[1].value, /<:rd:123456789012345680> Bravo \(<:rt:123456789012345678>\)/);
+  assert.match(groups[2].value, /Delta/);
+  assert.match(groups[3].value, /Echo/);
   assert.doesNotMatch(JSON.stringify(embed), /10-Man|T-OS|Unknown/);
   assert.doesNotMatch(JSON.stringify(embed), /mf_role_/);
   assert.ok(embed?.fields?.every((field) => field.value.length <= 1024));
@@ -119,6 +129,24 @@ test("team post shows four groups in a single 20-player raid", () => {
 
   const secondTeam = buildDiscordRaidTeamPost("team-b", assignments, roleEmojis);
   assert.equal(secondTeam.embeds[0]?.description, "**Wednesday & Thursday · 8:00–11:00 PM PST**");
+});
+
+test("each full 20-man post keeps five players per group in a two-by-two layout", () => {
+  for (const teamId of ["team-a", "team-b"] as const) {
+    const roster = ([1, 2, 3, 4] as const).flatMap(raidGroup =>
+      Array.from({ length: 5 }, (_, i) => ({
+        ...assignments[0], teamId, raidGroup,
+        characterSlug: "player-" + raidGroup + "-" + i,
+        characterName: "Player " + raidGroup + "-" + i,
+      })));
+    const post = buildDiscordRaidTeamPost(teamId, roster, roleEmojis);
+    assert.equal(post.embeds.length, 1);
+    const groups = assertTwoByTwo(post.embeds[0].fields);
+    groups.forEach((field, index) => {
+      assert.deepEqual(field.value.split("\n").map(line => line.split("> ")[1]).sort(),
+        roster.filter(player => player.raidGroup === index + 1).map(player => player.characterName));
+    });
+  }
 });
 
 test("a raider on both sides of reset matches the team that received the reaction", () => {
@@ -239,6 +267,7 @@ test("announcements only use the requested Raiders channel and a single reset, a
   };
   const posted: string[] = [];
   const edits: string[] = [];
+  let deleted = false;
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname.replace("/api/v10", "");
     if (path === "/channels/" + channel) return Response.json({ id: channel, name: "announcements", guild_id: "guild", type: 0 });
@@ -247,8 +276,12 @@ test("announcements only use the requested Raiders channel and a single reset, a
       ({ id: String(i + 1), name: "mf_role_" + role })));
     assert.ok(path.startsWith("/channels/" + channel + "/messages"));
     if (init.method === "PUT") return new Response(null, { status: 204 });
+    if (init.method === "PATCH" || init.method === "POST") {
+      assertTwoByTwo(JSON.parse(String(init.body)).embeds[0].fields);
+    }
     if (init.method === "PATCH") {
       edits.push(path);
+      if (deleted && path.endsWith("/1")) return new Response("Unknown Message", { status: 404 });
       return Response.json({ id: path.split("/").at(-1) });
     }
     if (init.method === "POST") {
@@ -274,6 +307,12 @@ test("announcements only use the requested Raiders channel and a single reset, a
   assert.match(posted[0], /Wed, .*Thu,/);
   assert.match(posted[1], /Sun, .*Mon,/);
   assert.deepEqual(edits, ["1", "2"].map(id => "/channels/" + channel + "/messages/" + id));
+  deleted = true;
+  assert.equal((await send(start)).status, 200);
+  assert.deepEqual(posted, [posted[0], posted[1], posted[0]]);
+  assert.equal((await send(start)).status, 200);
+  assert.equal(posted.length, 3);
+  assert.deepEqual(edits.slice(-2), ["3", "2"].map(id => "/channels/" + channel + "/messages/" + id));
 });
 
 test("only confirmed roster names are bolded and legacy checkmarks are removed", () => {

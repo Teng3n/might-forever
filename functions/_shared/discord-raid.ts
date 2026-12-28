@@ -90,8 +90,11 @@ export const buildDiscordRaidTeamPost = (
   const teamFields = groupRosters.map((value, index) => ({
     name: "Group " + (index + 1),
     value,
-    inline: false,
+    inline: true,
   }));
+  // Discord can fit three inline fields per row. Break after the first
+  // pair so groups 3 and 4 line up under groups 1 and 2.
+  teamFields.splice(2, 0, { name: "\u200b", value: "\u200b", inline: false });
 
   return {
     content: "",
